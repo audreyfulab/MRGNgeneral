@@ -35,15 +35,26 @@
 #'
 #' @param b0 Numeric, intercept/baseline value for simulating node values. Default is 0
 #'
-#' @param b.snp Numeric vector of length 2, range \code{c(min, max)} for effect sizes of 
-#'   V-nodes (SNPs/variants). Default is c(-0.5, 0.5)
+#' @param b.snp Numeric vector, effect sizes of the V -> T edges (SNPs/variants).
+#'   With \code{effect.mode = "values"} (default): the values effects are drawn
+#'   from (each edge gets one of them, with replacement). With
+#'   \code{effect.mode = "range"}: a range \code{c(min, max)}; each effect is drawn
+#'   uniformly in it and made negative with probability \code{neg.freq}.
+#'   Default is c(-0.5, 0.5) (i.e. -0.5 or 0.5 in the "values" mode)
 #'
-#' @param b.med Numeric vector of length 2, range \code{c(min, max)} for effect sizes of 
-#'   T-nodes (mediators/phenotypes). Default is c(-0.8, 0.8)
+#' @param b.med Numeric vector, effect sizes of the T -> T edges, as for
+#'   \code{b.snp}. Default is c(-0.8, 0.8)
+#'
+#' @param effect.mode character, how \code{b.snp} and \code{b.med} are used:
+#'   \code{"values"} (default, rule before 2026-12-04) or \code{"range"} (see
+#'   \code{b.snp}). Confounder effects (\code{conf.coef.ranges}) are always drawn
+#'   from ranges. Added 2026-12-04.
 #'
 #' @param sigma Numeric, standard deviation of random noise added to node values. Default is 0.1
 #'
-#' @param neg.freq Numeric in (0, 1), frequency of negative effects. Default is 0.5
+#' @param neg.freq Numeric in (0, 1), frequency of negative effects of the
+#'   confounders, and of the V -> T and T -> T edges when \code{effect.mode = "range"}.
+#'   Default is 0.5
 #'
 #' @param conf.coef.ranges Named list specifying ranges of coefficient values for different 
 #'   confounder types (W, Z, U, K). Each element should be a vector c(min, max). 
@@ -100,6 +111,7 @@ sample.graph.data <- function (n_t = 100,
                                b0 = 0,
                                b.snp = c(-0.5, 0.5), # b.v
                                b.med = c(-0.8, 0.8), # b.t
+                               effect.mode = c("values", "range"), # NEW (2026-12-04)
                                sigma = 0.1,
                                neg.freq = 0.5,
                                conf.coef.ranges = list(W = c(0.15, 0.5),
@@ -176,6 +188,9 @@ sample.graph.data <- function (n_t = 100,
                           "interEr"))
 
   # Generate the graph skeleton and the effects
+  effect.mode <- match.arg(effect.mode)
+  if (identical(effect.mode, "range"))
+    stopifnot(length(b.snp) == 2, length(b.med) == 2, b.snp[1] <= b.snp[2], b.med[1] <= b.med[2])
   A <- sim.graph.effects(Adj = A,
                          b.snp = b.snp,
                          b.med = b.med,
@@ -184,7 +199,8 @@ sample.graph.data <- function (n_t = 100,
                          conf.coef.ranges = conf.coef.ranges,
                          neg.freq = neg.freq,
                          degree = degree,
-                         method = method)
+                         method = method,
+                         effect.mode = effect.mode)
 
   # Save the effects
   effects.adj <- A

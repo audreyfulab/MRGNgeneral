@@ -8,7 +8,8 @@ sim.graph.effects <- function(Adj, b.snp, b.med,
                                family.n_v = NULL, # distribution of the numbers of V-nodes per T-node, n_v.t is then an average
                                conf.coef.ranges,
                               nb.T.per.KU = 2,
-                              neg.freq, degree, method = "er") {
+                              neg.freq, degree, method = "er",
+                              effect.mode = "values") {  # NEW (2026-12-04): see sample.graph.data()
 
   #random topology for T
   Adj.sub = methods::as(pcalg::randDAG(n = n_t, d = degree, method = method),"matrix")
@@ -61,9 +62,22 @@ sim.graph.effects <- function(Adj, b.snp, b.med,
   number.of.edges.T = sum(Adj.sub[T.idx,])
 
   #replace edges with their simulated effects
-  if (n_v)
-    coefs.sub[V.idx,][coefs.sub[V.idx,]==1] = sample(b.snp, number.of.edges.V, replace = TRUE)
-  coefs.sub[T.idx,][coefs.sub[T.idx,]==1] = sample(b.med, number.of.edges.T, replace = TRUE)
+  ## NEW (2026-12-04): effect.mode = "values" (default, as before): each effect is
+  ## drawn from the VALUES in b.snp / b.med (sample()). effect.mode = "range":
+  ## b.snp / b.med are ranges c(min, max); each effect is drawn uniformly in the
+  ## range and made negative with probability neg.freq (MRGN::gen.conf.coefs(), as
+  ## for the confounders).
+  if (identical(effect.mode, "range")) {
+    if (n_v)
+      coefs.sub[V.idx,][coefs.sub[V.idx,]==1] = gen.conf.coefs(n.effects = number.of.edges.V,
+                                                               coef.range.list = b.snp, neg.freq = neg.freq)
+    coefs.sub[T.idx,][coefs.sub[T.idx,]==1] = gen.conf.coefs(n.effects = number.of.edges.T,
+                                                             coef.range.list = b.med, neg.freq = neg.freq)
+  } else {
+    if (n_v)
+      coefs.sub[V.idx,][coefs.sub[V.idx,]==1] = sample(b.snp, number.of.edges.V, replace = TRUE)
+    coefs.sub[T.idx,][coefs.sub[T.idx,]==1] = sample(b.med, number.of.edges.T, replace = TRUE)
+  }
   #convert to igraph and get to the topological ordering
   topo.order = igraph::topo_sort(igraph::graph_from_adjacency_matrix(Adj.sub))
   Adj[1:(n_v+n_t), 1:(n_v+n_t)] = coefs.sub

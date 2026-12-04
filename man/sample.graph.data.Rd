@@ -16,6 +16,7 @@ sample.graph.data(
   b0 = 0,
   b.snp = c(-0.5, 0.5),
   b.med = c(-0.8, 0.8),
+  effect.mode = c("values", "range"),
   sigma = 0.1,
   neg.freq = 0.5,
   conf.coef.ranges = list(W = c(0.15, 0.5), Z = c(1, 1.5), U = c(0.15, 0.5), K = c(0.15,
@@ -55,15 +56,26 @@ Default is 0.4}
 
 \item{b0}{Numeric, intercept/baseline value for simulating node values. Default is 0}
 
-\item{b.snp}{Numeric vector of length 2, range \code{c(min, max)} for effect sizes of
-V-nodes (SNPs/variants). Default is c(-0.5, 0.5)}
+\item{b.snp}{Numeric vector, effect sizes of the V -> T edges (SNPs/variants).
+With \code{effect.mode = "values"} (default): the values effects are drawn
+from (each edge gets one of them, with replacement). With
+\code{effect.mode = "range"}: a range \code{c(min, max)}; each effect is drawn
+uniformly in it and made negative with probability \code{neg.freq}.
+Default is c(-0.5, 0.5) (i.e. -0.5 or 0.5 in the "values" mode)}
 
-\item{b.med}{Numeric vector of length 2, range \code{c(min, max)} for effect sizes of
-T-nodes (mediators/phenotypes). Default is c(-0.8, 0.8)}
+\item{b.med}{Numeric vector, effect sizes of the T -> T edges, as for
+\code{b.snp}. Default is c(-0.8, 0.8)}
+
+\item{effect.mode}{character, how \code{b.snp} and \code{b.med} are used:
+\code{"values"} (default, rule before 2026-12-04) or \code{"range"} (see
+\code{b.snp}). Confounder effects (\code{conf.coef.ranges}) are always drawn
+from ranges. Added 2026-12-04.}
 
 \item{sigma}{Numeric, standard deviation of random noise added to node values. Default is 0.1}
 
-\item{neg.freq}{Numeric in (0, 1), frequency of negative effects. Default is 0.5}
+\item{neg.freq}{Numeric in (0, 1), frequency of negative effects of the
+confounders, and of the V -> T and T -> T edges when \code{effect.mode = "range"}.
+Default is 0.5}
 
 \item{conf.coef.ranges}{Named list specifying ranges of coefficient values for different
 confounder types (W, Z, U, K). Each element should be a vector c(min, max).
