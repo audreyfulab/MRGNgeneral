@@ -61,6 +61,10 @@ MRGN.VTT <- function (data,
                       V.filter.cutoff = 0.2,
                       V.filter.method = c("BH", "cutoff"),       # NEW (2026-11-18); "BH" since 2026-11-20
                       V.filter.fdr = 0.05,                       # NEW (2026-11-18)
+                      trio.conf.combine = c("Vunion", "intersect", "union"), # NEW (2026-11-30)
+                      trio.fallback = c("none", "plasso", "cap"),  # NEW (2026-11-30)
+                      fallback.min.df = 10,                        # NEW (2026-11-30)
+                      fallback.inference = c("ols", "debiased"),     # NEW (2026-12-02)
                       seed = NULL) {
   mcall <- match.call()
 
@@ -83,6 +87,8 @@ MRGN.VTT <- function (data,
                         V.trioconfounders.filter = V.trioconfounders.filter,
                         V.filter.cutoff = V.filter.cutoff,
                         V.filter.method = match.arg(V.filter.method), V.filter.fdr = V.filter.fdr,
+                        trio.conf.combine = match.arg(trio.conf.combine),
+                        trio.fallback = match.arg(trio.fallback), fallback.min.df = fallback.min.df, fallback.inference = match.arg(fallback.inference),
                         verbose = verbose, cl = cl, chunk.size = chunk.size)
 
   out$adjacency <- structure(out$adjacency, class = 'adjacency.matrix')
@@ -104,6 +110,8 @@ MRGN.VTT <- function (data,
                             stringent, solve.conflicts, method, maxiter, majority.thresh,
                             V.trioconfounders.filter, V.filter.cutoff,
                             V.filter.method = "BH", V.filter.fdr = 0.05,
+                            trio.conf.combine = "Vunion",
+                            trio.fallback = "none", fallback.min.df = 10, fallback.inference = "ols",
                             verbose = 0L, cl = NULL, chunk.size = NULL) {
   ### Save the current Adjacency matrix
   old.adjacency <- adjacency
@@ -160,7 +168,7 @@ MRGN.VTT <- function (data,
                                        data = data, confounders = confounders, n_t = n_t, n_v = n_v,
                                        use.perm = use.perm, gamma = gamma, is.CNA = is.CNA,
                                        nperms = nperms, verbose = verbose,
-                                       V.trioconfounders.filter = V.trioconfounders.filter, V.filter.cutoff = V.filter.cutoff, V.filter.method = V.filter.method, V.filter.fdr = V.filter.fdr,
+                                       V.trioconfounders.filter = V.trioconfounders.filter, V.filter.cutoff = V.filter.cutoff, V.filter.method = V.filter.method, V.filter.fdr = V.filter.fdr, trio.conf.combine = trio.conf.combine, trio.fallback = trio.fallback, fallback.min.df = fallback.min.df, fallback.inference = fallback.inference,
                                        cl = cl, chunk.size = chunk.size)
 
     ## Step 3.3: Update the adjacency matrix
@@ -239,7 +247,7 @@ MRGN.VTT <- function (data,
                                           data = data, confounders = confounders, n_t = n_t, n_v = n_v,
                                           use.perm = use.perm, gamma = gamma, is.CNA = is.CNA,
                                           nperms = nperms, verbose = verbose,
-                                          V.trioconfounders.filter = V.trioconfounders.filter, V.filter.cutoff = V.filter.cutoff, V.filter.method = V.filter.method, V.filter.fdr = V.filter.fdr,
+                                          V.trioconfounders.filter = V.trioconfounders.filter, V.filter.cutoff = V.filter.cutoff, V.filter.method = V.filter.method, V.filter.fdr = V.filter.fdr, trio.conf.combine = trio.conf.combine, trio.fallback = trio.fallback, fallback.min.df = fallback.min.df, fallback.inference = fallback.inference,
                                           cl = cl, chunk.size = chunk.size)
 
       ## Step 3.6: Update the adjacency matrix
@@ -326,7 +334,7 @@ MRGN.VTT <- function (data,
                                            data = data, confounders = confounders, n_t = n_t, n_v = n_v,
                                            use.perm = use.perm, gamma = gamma, is.CNA = is.CNA,
                                            nperms = nperms, verbose = verbose,
-                                           V.trioconfounders.filter = V.trioconfounders.filter, V.filter.cutoff = V.filter.cutoff, V.filter.method = V.filter.method, V.filter.fdr = V.filter.fdr,
+                                           V.trioconfounders.filter = V.trioconfounders.filter, V.filter.cutoff = V.filter.cutoff, V.filter.method = V.filter.method, V.filter.fdr = V.filter.fdr, trio.conf.combine = trio.conf.combine, trio.fallback = trio.fallback, fallback.min.df = fallback.min.df, fallback.inference = fallback.inference,
                                            cl = cl, chunk.size = chunk.size)
 
     ## Step 3.3: Update the adjacency matrix
@@ -409,7 +417,7 @@ MRGN.VTT <- function (data,
                                                 data = data, confounders = confounders, n_t = n_t, n_v = n_v,
                                                 use.perm = use.perm, gamma = gamma, is.CNA = is.CNA,
                                                 nperms = nperms, verbose = verbose,
-                                                V.trioconfounders.filter = V.trioconfounders.filter, V.filter.cutoff = V.filter.cutoff, V.filter.method = V.filter.method, V.filter.fdr = V.filter.fdr,
+                                                V.trioconfounders.filter = V.trioconfounders.filter, V.filter.cutoff = V.filter.cutoff, V.filter.method = V.filter.method, V.filter.fdr = V.filter.fdr, trio.conf.combine = trio.conf.combine, trio.fallback = trio.fallback, fallback.min.df = fallback.min.df, fallback.inference = fallback.inference,
                                                 cl = cl, chunk.size = chunk.size)
 
         ## Step 3.6: Update the adjacency matrix

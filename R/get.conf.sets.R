@@ -36,9 +36,10 @@
 #' the corresponding selection is skipped and an empty list is returned. This can be
 #' useful when a dataset is expanded with only one or two types of nodes, and there
 #' is no need to select again confounding variables from the set(s) that remained unchanged.
-#' \code{skip.T} defaults to \code{TRUE} (since 2026-10-22): no \code{T}-node
-#' confounders are selected, so each \code{T}-node's confounder set consists of
-#' selected \code{V}-nodes and selected \code{C}-nodes only.
+#' \code{skip.T} defaults to \code{FALSE} (since 2026-11-30; it was \code{TRUE}
+#' from 2026-10-22 to 2026-11-30): \code{T}-node confounders are selected, so each
+#' \code{T}-node's confounder set consists of selected \code{V}-, \code{T}- and
+#' \code{C}-nodes.
 #'
 #' @param T.measure,C.measure characters, indicating the association measures to
 #' be used for different selections. One of \code{"partial"} for conditional
@@ -130,8 +131,8 @@
 #'   multiple comparison using the method \code{V.FDRcontrol}. All \code{V}-nodes
 #'   significantly associated with a particular \code{T}-node are then retained as
 #'   selected confounders for the \code{T}-node.}
-#'   \item{T-node selection:}{ skipped by default (\code{skip.T = TRUE}).
-#'   When enabled, the process is similar to the test-based *V-node selection* except
+#'   \item{T-node selection:}{ performed by default (\code{skip.T = FALSE}, since
+#'   2026-11-30; skipped by default from 2026-10-22 to 2026-11-30). The process is similar to the test-based *V-node selection* except
 #'   that here, the associations between each \code{T}-node and all other \code{T}-nodes
 #'   in the network are tested, and the association measure between two \code{T}-nodes can
 #'   be partial (the default) or marginal correlation (specified via \code{T.measure}).
@@ -263,10 +264,10 @@ get.conf.sets <- function (data,
                            n_t,                      # Number of Genes
                            n_c,                      # Number of variables in the pool of candidate confounding variables (to select from)
                            skip.V = FALSE,           # Skip V-node selection?
-                           ## ---- CHANGED (2026-10-22, final version): default TRUE,
-                           ## i.e. no T-T confounder selection. Each T-node's
-                           ## confounder set is made of V-nodes and C-nodes only.
-                           skip.T = TRUE,
+                           ## ---- CHANGED (2026-11-30): default FALSE, i.e. T-T
+                           ## confounders are selected again (default TRUE from
+                           ## 2026-10-22 to 2026-11-30: V-nodes and C-nodes only).
+                           skip.T = FALSE,
                            skip.C = FALSE,
                            ## ---- NEW (2026-10-07): bypass stage (d) (U vs W/Z
                            ## split via marginal V-correlation) and treat every

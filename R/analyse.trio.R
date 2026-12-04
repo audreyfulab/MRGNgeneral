@@ -62,7 +62,10 @@ analyse.trio.set <- function(trio.set, nb.trios = NROW(trio.set), Qlabels = NULL
                              ## Default TRUE since 2026-10-22 (matches MRGN()).
                              V.trioconfounders.filter = TRUE,
                              V.filter.cutoff = 0.2,   # was 0.35 before 2026-10-22
-                             V.filter.method = "BH", V.filter.fdr = 0.05) {   # NEW (2026-11-20): see trio.conf.set()
+                             V.filter.method = "BH", V.filter.fdr = 0.05,   # NEW (2026-11-20): see trio.conf.set()
+                            trio.conf.combine = "Vunion",   # NEW (2026-11-30): see combine.conf.sets()
+                            trio.fallback = "none", fallback.min.df = 10,   # NEW (2026-11-30): see trio.fallback.conf()
+                            fallback.inference = "ols") {                     # NEW (2026-12-02): "ols" or "debiased"
   ## CHANGE (2026-11-11): the separate 'none' branch is removed; "none" now goes
   ## through the p.adjust branch below (p.adjust(method = "none") leaves the
   ## p-values unchanged, threshold alpha). The old branch used the model computed
@@ -80,8 +83,11 @@ analyse.trio.set <- function(trio.set, nb.trios = NROW(trio.set), Qlabels = NULL
                                    nperms = nperms, half1 = TRUE, verbose = verbose > 1,
                                    V.trioconfounders.filter = V.trioconfounders.filter, V.filter.cutoff = V.filter.cutoff,
                                    V.filter.method = V.filter.method, V.filter.fdr = V.filter.fdr,
+                                   trio.conf.combine = trio.conf.combine,
+                                   trio.fallback = trio.fallback, fallback.min.df = fallback.min.df, fallback.inference = fallback.inference,
                                    cl = cl, chunk.size = chunk.size)
            all.stats <- do.call('rbind', all.stats)
+           fb.info <- all.stats[, c("fallback", "n.conf.used")]  # NEW (2026-11-30)
            ## FIX (2026-10-07): select by name, not position 8 -- MRGN >= 1.3.9's
            ## infer.trio() inserted coef11/coef12/coef21/coef22 columns before
            ## Inferred.Model, which silently shifted what a fixed numeric index
@@ -131,8 +137,11 @@ analyse.trio.set <- function(trio.set, nb.trios = NROW(trio.set), Qlabels = NULL
                                    nperms = nperms, half1 = TRUE, verbose = verbose > 1,
                                    V.trioconfounders.filter = V.trioconfounders.filter, V.filter.cutoff = V.filter.cutoff,
                                    V.filter.method = V.filter.method, V.filter.fdr = V.filter.fdr,
+                                   trio.conf.combine = trio.conf.combine,
+                                   trio.fallback = trio.fallback, fallback.min.df = fallback.min.df, fallback.inference = fallback.inference,
                                    cl = cl, chunk.size = chunk.size)
            all.stats <- do.call('rbind', all.stats)
+           fb.info <- all.stats[, c("fallback", "n.conf.used")]  # NEW (2026-11-30)
            ## FIX (2026-10-07): select by name, not position 8 -- see matching
            ## fix in the qvalue branch above for the full explanation.
            Inferred.Model0 <- all.stats[,"Inferred.Model"]
@@ -190,6 +199,18 @@ analyse.trio.set <- function(trio.set, nb.trios = NROW(trio.set), Qlabels = NULL
                                           cl = cl, chunk.size = chunk.size))
   }
 
+  ## NEW (2026-11-30): which trios used the OLS fallback. The columns are added
+  ## only if trio.fallback != "none" or at least one trio used it (automatic
+  ## plasso when OLS cannot run), so the default output is unchanged otherwise.
+  n.fb <- sum(fb.info$fallback != "none")
+  if (!identical(trio.fallback, "none") || n.fb > 0) {
+    all.stats$fallback    <- fb.info$fallback
+    all.stats$n.conf.used <- fb.info$n.conf.used
+  }
+  if (n.fb > 0 && identical(trio.fallback, "none"))
+    message("      # ", n.fb, " of ", NROW(all.stats), " trio(s): too few samples for OLS ",
+            "(residual df < 1); confounder set reduced by plasso (trio.fallback). \n")
+
   return(all.stats)
 
 }
@@ -206,7 +227,10 @@ analyse.trio.i <- function (col.indices, # indicate column number in the adjacen
                             ## TRUE since 2026-10-22 (was FALSE; matches MRGN()).
                             V.trioconfounders.filter = TRUE,
                             V.filter.cutoff = 0.2,   # was 0.35 before 2026-10-22
-                            V.filter.method = "BH", V.filter.fdr = 0.05) {   # NEW (2026-11-20): see trio.conf.set()
+                            V.filter.method = "BH", V.filter.fdr = 0.05,   # NEW (2026-11-20): see trio.conf.set()
+                            trio.conf.combine = "Vunion",   # NEW (2026-11-30): see combine.conf.sets()
+                            trio.fallback = "none", fallback.min.df = 10,   # NEW (2026-11-30): see trio.fallback.conf()
+                            fallback.inference = "ols") {                     # NEW (2026-12-02): "ols" or "debiased"
 
   # Replace Adj column index by data column index if any of the two T-nodes is a Q-node
   n_vt <- n_t + n_v
@@ -219,19 +243,59 @@ analyse.trio.i <- function (col.indices, # indicate column number in the adjacen
     }
   }
 
-  # Confounder set of the trio (union for the two T-nodes) after the per-trio V filter
+  # Confounder set of the trio (intersection, or union, of the two T-nodes' sets) after the per-trio V filter
   ## CHANGE (2026-11-16): moved into trio.conf.set() (below).
   conf.set.trio <- trio.conf.set(col.indices, data = data, n_v = n_v, n_t = n_t,
                                  confounders = confounders,
                                  V.trioconfounders.filter = V.trioconfounders.filter,
-                                 V.filter.cutoff = V.filter.cutoff, V.filter.method = V.filter.method, V.filter.fdr = V.filter.fdr)$keep
+                                 V.filter.cutoff = V.filter.cutoff, V.filter.method = V.filter.method, V.filter.fdr = V.filter.fdr,
+                                 trio.conf.combine = trio.conf.combine)$keep
 
   # All indices of variables in the trio (including counfounders)
   all_indices <- unique(c(col.indices, conf.set.trio))
 
-  # Call infer.trio (drop rows with any NA in this trio's columns)
-  trio.res <- tryCatch({
-    infer.trio(na.omit(data[, all_indices]),
+  # Data of the trio (drop rows with any NA in this trio's columns)
+  dat.trio <- na.omit(data[, all_indices, drop = FALSE])
+
+  ## NEW (2026-11-30): OLS fallback. The confounder set is reduced
+  ## (trio.fallback.conf()) and the SAME infer.trio() OLS is run on the reduced set:
+  ##  - AUTOMATICALLY (any trio.fallback, default "none" included) when OLS cannot
+  ##    run: residual df = n - number of columns < 1. "plasso" is used then.
+  ##  - when trio.fallback = "plasso" or "cap" is chosen: also when the residual
+  ##    df < fallback.min.df.
+  ## All other trios: OLS exactly as before.
+  ## NEW (2026-12-02): fallback.inference, for a trio that uses the plasso fallback:
+  ##  - "ols" (default): confounders selected by trio.fallback.conf(), then infer.trio().
+  ##  - "debiased": infer.trio.plasso(): no OLS refit, p-values of the four
+  ##    regression coefficients from the lasso fit (de-biased lasso).
+  ## If "debiased" fails: "ols".
+  ## CHANGE (2026-12-04): the fallback branch is SWITCHED OFF (pending a decision on
+  ## the plasso versions). No trio uses it, whatever trio.fallback / fallback.inference:
+  ## a trio whose OLS cannot run gives NA p-values -> Other.2, as before 2026-11-30.
+  ## The arguments are kept; set fallback.active <- TRUE to switch the branch on again.
+  fallback.active <- FALSE
+  fb.used <- "none"
+  plasso.res <- NULL
+  df.res  <- NROW(dat.trio) - NCOL(dat.trio)
+  if (fallback.active && NCOL(dat.trio) > 3 &&
+      (df.res < 1 || (!identical(trio.fallback, "none") && df.res < fallback.min.df))) {
+    fb.method <- if (identical(trio.fallback, "none")) "plasso" else trio.fallback
+    if (identical(fb.method, "plasso") && identical(fallback.inference, "debiased"))
+      plasso.res <- tryCatch(infer.trio.plasso(dat.trio, alpha = alpha, is.CNA = is.CNA),
+                             error = function(e) NULL)
+    if (is.null(plasso.res)) {
+      fb <- trio.fallback.conf(dat.trio, is.V = all_indices[-(1:3)] <= n_v,
+                               method = fb.method, min.df = fallback.min.df)
+      dat.trio <- dat.trio[, c(1:3, 3 + fb$keep), drop = FALSE]
+      fb.used  <- fb$method
+    } else {
+      fb.used  <- "debiased"
+    }
+  }
+
+  # Call infer.trio (or use the plasso inference)
+  trio.res <- if (!is.null(plasso.res)) plasso.res else tryCatch({
+    infer.trio(dat.trio,
                use.perm = use.perm, gamma = gamma, is.CNA = is.CNA,
                alpha = alpha, nperms = nperms, verbose = verbose)
   }, error = function(e) {
@@ -241,6 +305,12 @@ analyse.trio.i <- function (col.indices, # indicate column number in the adjacen
     out$Inferred.Model <- NA_character_
     out
   })
+  ## NEW (2026-11-30): record the fallback (always in half1 mode; analyse.trio.set()
+  ## keeps these columns only if at least one trio used the fallback)
+  if (half1 || !identical(trio.fallback, "none") || !identical(fb.used, "none")) {
+    trio.res$fallback    <- fb.used
+    trio.res$n.conf.used <- if (!is.null(plasso.res)) attr(plasso.res, "n.conf.selected") else NCOL(dat.trio) - 3L
+  }
 
   # If half1 = TRUE, only return the 8 columns required to correct p-values (and re-infer trio model)
   ## FIX (2026-10-07): select by name, not position 7:14. MRGN >= 1.3.9's
@@ -251,7 +321,7 @@ analyse.trio.i <- function (col.indices, # indicate column number in the adjacen
   ## the qvalue/bonferroni branches' pooled correction step.
   if (half1)
     trio.res[, c("pb11", "pb12", "pb21", "pb22", "pV1:T1", "pV1:T2",
-                 "Minor.freq", "Inferred.Model")]
+                 "Minor.freq", "Inferred.Model", "fallback", "n.conf.used")]
   else
     trio.res
 }
@@ -265,12 +335,19 @@ analyse.trio.i <- function (col.indices, # indicate column number in the adjacen
 ##              test = per-trio V filter test table (NULL if not done)).
 trio.conf.set <- function (col.indices, data, n_v, n_t, confounders,
                            V.trioconfounders.filter = TRUE, V.filter.cutoff = 0.2,
-                           V.filter.method = "BH", V.filter.fdr = 0.05) {  # NEW (2026-11-20)
+                           V.filter.method = "BH", V.filter.fdr = 0.05,  # NEW (2026-11-20)
+                           trio.conf.combine = "Vunion") {                # NEW (2026-11-30)
   n_vt <- n_t + n_v
 
-  # For each trio, take the union of the confounders for the two T nodes
-  conf.set.trio <- c(if (col.indices[2] <= n_vt) confounders[[col.indices[2] - n_v]], # Take confounder index for T-node
-                     if (col.indices[3] <= n_vt) confounders[[col.indices[3] - n_v]]) # Result is NULL if Q-node
+  # For each trio, combine the confounder sets of the T nodes (a Q-node has none)
+  ## CHANGE (2026-11-30): by default (trio.conf.combine = "Vunion") V-nodes from the
+  ## union and all other nodes from the intersection of the T nodes' sets;
+  ## "intersect" = intersection only; "union" = rule before 2026-11-30.
+  ## A VTQ trio has one T node, so its set is that T node's set in both cases.
+  conf.set.trio <- combine.conf.sets(list(if (col.indices[2] <= n_vt) confounders[[col.indices[2] - n_v]], # Take confounder index for T-node
+                                          if (col.indices[3] <= n_vt) confounders[[col.indices[3] - n_v]]), # NULL if Q-node
+                                     n.T = sum(col.indices[2:3] <= n_vt),
+                                     method = trio.conf.combine, n_v = n_v)
 
   #conf.set.trio <- unique(conf.set.trio)
 
@@ -291,9 +368,10 @@ trio.conf.set <- function (col.indices, data, n_v, n_t, confounders,
   ## confounder correlated with this trio's own instrument (Vi) is excluded from
   ## THIS trio's regression only; other trios sharing the same Tj/Tk but a
   ## different Vi are filtered independently, using their own Vi.
-  ## CHANGE (2026-11-18): only nodes with column number > n_v (T- and C-nodes)
-  ## are filtered; V-nodes stay in the set (a V-node is never downstream of Vi),
-  ## and Vi itself is taken out (it is already a node of the trio).
+  ## CHANGE (2026-11-18): Vi itself is taken out (it is already a node of the trio).
+  ## CHANGE (2026-11-30): ALL nodes of the set are tested against Vi (V-, T- and
+  ## C-nodes); from 2026-11-18 to 2026-11-30 only T- and C-nodes (column > n_v)
+  ## were tested and V-nodes were always kept.
   ## CHANGE (2026-11-20): V.filter.method = "BH" (default) tests, in THIS trio
   ## (after the trio is formed), the marginal correlation of Vi with each
   ## T-/C-node of the trio's confounder set (cor.test(), t-test on complete
@@ -310,7 +388,7 @@ trio.conf.set <- function (col.indices, data, n_v, n_t, confounders,
   Vi_col <- col.indices[1]
   conf.set.trio <- conf.set.trio[conf.set.trio != Vi_col]
   if (V.trioconfounders.filter && length(conf.set.trio) > 0) {
-    tested <- conf.set.trio > n_v
+    tested <- rep(TRUE, length(conf.set.trio))   # CHANGE (2026-11-30): all nodes (was: conf.set.trio > n_v)
     if (any(tested)) {
       nodes <- unique(conf.set.trio[tested])   # each node tested once
       r <- sapply(nodes, function(cidx) {
@@ -340,6 +418,156 @@ trio.conf.set <- function (col.indices, data, n_v, n_t, confounders,
   ### ---- END NEW STEP (2026-09-17) ----
 
   list(keep = conf.set.trio, removed = removed, test = test)
+}
+
+### Combine the confounder sets of the T nodes of one trio / triplet (added 2026-11-30)
+## sets  : list of confounder vectors, one per node (NULL for a Q-node)
+## n.T   : number of T nodes in the trio / triplet (Q-nodes are not counted)
+## method: "intersect" -> confounders common to all T nodes
+##         "union"     -> all confounders of the T nodes, as before (duplicates kept)
+##         "Vunion"    -> V-nodes (column <= n_v): union; other nodes: intersection (default, 2026-11-30)
+## n_v   : number of V-nodes (needed for "Vunion" only)
+combine.conf.sets <- function (sets, n.T, method = "Vunion", n_v = 0) {
+  sets <- sets[!vapply(sets, is.null, logical(1))]   # drop Q-nodes (no set)
+  if (identical(method, "union"))
+    return(do.call(c, unname(sets)))
+  if (identical(method, "Vunion")) {
+    allc <- do.call(c, unname(sets))
+    Vpart <- unique(allc[allc <= n_v])                # V-nodes of any T node
+    nonV <- if (n.T == 0L || length(sets) < n.T) NULL else
+      Reduce(intersect, lapply(sets, function(s) s[s > n_v]))   # other nodes common to all T nodes
+    out <- c(Vpart, nonV)
+    return(if (length(out)) out)
+  }
+  if (!identical(method, "intersect"))
+    stop("'trio.conf.combine' must be \"intersect\", \"union\" or \"Vunion\".")
+  if (n.T == 0L || length(sets) < n.T)               # a T node with an empty set -> empty intersection
+    return(NULL)
+  out <- Reduce(intersect, sets)
+  if (length(out)) out
+}
+
+### Reduced confounder set for the OLS fallback of one trio (added 2026-11-30)
+## dat.trio: data of the trio, columns V, T1, T2, then the confounders.
+## is.V    : logical, which confounder columns are V-nodes.
+## Keeps at most max.conf = n - 3 - min.df confounders, so that the regressions
+## of infer.trio() keep >= min.df residual df.
+## method "plasso": partial lasso (glmnet, alpha = 1), run for T1 ~ V + T2 + C and
+##   for T2 ~ V + T1 + C; V and the other T are not penalized; confounders with a
+##   non-zero coefficient at lambda.min in EITHER equation are kept (union), then
+##   capped as below if still more than max.conf. Deterministic folds. If glmnet
+##   is not installed or cv.glmnet fails, "cap" is used.
+## method "cap": V-node confounders first, then the others by
+##   max(|cor(C, T1)|, |cor(C, T2)|), decreasing; the first max.conf are kept.
+## Returns list(keep = kept confounder positions (1 = column 4), method = method used).
+trio.fallback.conf <- function (dat.trio, is.V, method = "plasso", min.df = 10) {
+  n <- NROW(dat.trio)
+  k <- NCOL(dat.trio) - 3L
+  max.conf <- max(0L, n - 3L - min.df)
+  C <- as.matrix(dat.trio[, -(1:3), drop = FALSE])
+
+  ## ranking used by "cap" (and to cap the plasso selection)
+  r <- suppressWarnings(abs(cor(C, as.matrix(dat.trio[, 2:3]))))
+  r[is.na(r)] <- 0
+  score <- apply(r, 1, max) + 2 * is.V              # V-nodes first (|cor| <= 1)
+  cap <- function(idx) {
+    if (length(idx) <= max.conf) return(idx)
+    idx[order(score[idx], decreasing = TRUE)][seq_len(max.conf)]
+  }
+
+  if (identical(method, "plasso")) {
+    if (!requireNamespace("glmnet", quietly = TRUE)) {
+      method <- "cap"
+    } else {
+      sel <- tryCatch({
+        nfolds <- min(5L, max(3L, floor(n / 5L)))
+        foldid <- rep_len(seq_len(nfolds), n)          # deterministic folds
+        pf     <- c(0, 0, rep(1, k))                   # V and the other T not penalized
+        out <- integer(0)
+        for (eq in list(c(2L, 1L, 3L), c(3L, 1L, 2L))) {   # (response, V, other T)
+          X  <- cbind(as.matrix(dat.trio[, eq[2:3]]), C)
+          cv <- glmnet::cv.glmnet(X, dat.trio[, eq[1]], alpha = 1, penalty.factor = pf,
+                                  foldid = foldid, standardize = TRUE)
+          b  <- as.vector(stats::coef(cv, s = "lambda.min"))[-(1:3)]   # drop intercept, V, other T
+          out <- union(out, which(b != 0))
+        }
+        sort(out)
+      }, error = function(e) NULL)
+      if (is.null(sel)) method <- "cap" else return(list(keep = cap(sel), method = "plasso"))
+    }
+  }
+  if (!identical(method, "cap"))
+    stop("'trio.fallback' must be \"none\", \"plasso\" or \"cap\".")
+  list(keep = sort(cap(seq_len(k))), method = "cap")
+}
+
+### Trio inference directly from the partial lasso (added 2026-12-02)
+## Used for a plasso-fallback trio when fallback.inference = "debiased".
+## Same tests and same output as infer.trio() (MRGN):
+##   b11: V  in T1 ~ V + T2 + C      b12: T2 in T1 ~ V + T2 + C
+##   b21: V  in T2 ~ V + T1 + C      b22: T1 in T2 ~ V + T1 + C
+##   V1:T1, V1:T2: marginal cor.test (no confounders), as in infer.trio()
+##   indicator = p < alpha; model = MRGN::class.vec(), as in infer.trio()
+## but the p-values of b11..b22 come from the lasso fit with ALL confounders (no
+## OLS refit): de-biased (desparsified) lasso, z-test.
+##   1. y ~ (V, other T, C) by cv.glmnet: V and other T not penalized, C penalized,
+##      lambda.min, fixed folds (as trio.fallback.conf()).
+##   2. sigma^2 = RSS / (n - s - 1), s = number of non-zero coefficients.
+##   3. for each tested variable x_j (V or other T): nodewise lasso x_j ~ (the other
+##      one, C), same penalty rule; z_j = its residual.
+##   4. b_j = b_j(lasso) + sum(z_j * residual) / sum(z_j * x_j);
+##      se_j = sigma * ||z_j|| / |sum(z_j * x_j)|; p = 2 * pnorm(-|b_j / se_j|).
+## In OLS pb22 = pb12 exactly (same partial-correlation test); here pb22 is set to
+## pb12 for the same reason (the FDR step also gives pb22 the result of pb12).
+## Permutation (use.perm) is not used. attr "n.conf.selected": number of
+## confounders with a non-zero coefficient in either equation.
+infer.trio.plasso <- function (dat.trio, alpha = 0.01, is.CNA = FALSE) {
+  dat.trio <- as.data.frame(dat.trio)
+  n <- NROW(dat.trio)
+  k <- NCOL(dat.trio) - 3L
+  C <- as.matrix(dat.trio[, -(1:3), drop = FALSE])
+  nfolds <- min(5L, max(3L, floor(n / 5L)))
+  foldid <- rep_len(seq_len(nfolds), n)                 # deterministic folds
+  lasso.fit <- function(X, y, pf) {
+    cv <- glmnet::cv.glmnet(X, y, alpha = 1, penalty.factor = pf,
+                            foldid = foldid, standardize = TRUE)
+    b <- as.vector(stats::coef(cv, s = "lambda.min"))
+    list(b = b[-1], fitted = as.vector(b[1] + X %*% b[-1]))
+  }
+  pvals <- tvals <- numeric(4)
+  sel <- integer(0)
+  for (e in 1:2) {                                       # e = 1: T1 equation; e = 2: T2 equation
+    y <- dat.trio[, e + 1]
+    X <- cbind(as.matrix(dat.trio[, c(1, if (e == 1) 3 else 2)]), C)   # V, other T, C
+    fit <- lasso.fit(X, y, pf = c(0, 0, rep(1, k)))
+    res <- y - fit$fitted
+    sigma <- sqrt(sum(res^2) / max(1, n - sum(fit$b != 0) - 1))
+    sel <- union(sel, which(fit$b[-(1:2)] != 0))
+    for (j in 1:2) {                                     # j = 1: V; j = 2: other T
+      xj <- X[, j]
+      nw <- lasso.fit(X[, -j, drop = FALSE], xj, pf = c(0, rep(1, k)))
+      z  <- xj - nw$fitted
+      denom <- sum(z * xj)
+      bj <- fit$b[j] + sum(z * res) / denom
+      se <- sigma * sqrt(sum(z^2)) / abs(denom)
+      tvals[2 * (e - 1) + j] <- bj / se
+      pvals[2 * (e - 1) + j] <- 2 * stats::pnorm(-abs(bj / se))
+    }
+  }
+  pvals[4] <- pvals[2]; tvals[4] <- tvals[2]              # pb22 = pb12 (see above)
+  xp   <- ifelse(pvals < alpha, 1, 0)
+  cors <- c(stats::cor.test(dat.trio[, 1], dat.trio[, 2], use = "pairwise.complete.obs")$p.value,
+            stats::cor.test(dat.trio[, 1], dat.trio[, 3], use = "pairwise.complete.obs")$p.value)
+  rp   <- ifelse(cors < alpha, 1, 0)
+  all.stats <- c(append(xp, rp), append(pvals, cors),
+                 MRGN::get.freq(V = dat.trio[, 1], is.CNA = is.CNA), tvals)
+  names(all.stats) <- c("b11", "b12", "b21", "b22", "V1:T1", "V1:T2",
+                        "pb11", "pb12", "pb21", "pb22", "pV1:T1", "pV1:T2",
+                        "Minor.freq", "coef11", "coef12", "coef21", "coef22")
+  all.stats <- as.data.frame(t(all.stats))
+  all.stats$Inferred.Model <- MRGN::class.vec(all.stats)
+  attr(all.stats, "n.conf.selected") <- length(sel)
+  all.stats
 }
 
 ### Groups of trio tests corrected separately for multiple testing (added 2026-11-11).

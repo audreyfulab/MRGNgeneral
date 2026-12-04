@@ -28,7 +28,11 @@ analyse.trio.set(
   V.trioconfounders.filter = TRUE,
   V.filter.cutoff = 0.2,
   V.filter.method = "BH",
-  V.filter.fdr = 0.05
+  V.filter.fdr = 0.05,
+  trio.conf.combine = "Vunion",
+  trio.fallback = "none",
+  fallback.min.df = 10,
+  fallback.inference = "ols"
 )
 }
 \arguments{

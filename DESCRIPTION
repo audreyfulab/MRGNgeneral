@@ -25,6 +25,6 @@ LazyData: true
 RdMacros: Rdpack
 Imports: graph, igraph, propagate, hdf5r, methods, Rdpack,
         parallel, ppcor, MRGN, pcalg, stringi, stringr
-Suggests: bnlearn
+Suggests: bnlearn, glmnet
 NeedsCompilation: no
 Packaged: 2025-08-18 14:09:03 UTC; ctovissode

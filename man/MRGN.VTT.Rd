@@ -37,6 +37,10 @@ MRGN.VTT(
   V.filter.cutoff = 0.2,
   V.filter.method = c("BH", "cutoff"),
   V.filter.fdr = 0.05,
+  trio.conf.combine = c("Vunion", "intersect", "union"),
+  trio.fallback = c("none", "plasso", "cap"),
+  fallback.min.df = 10,
+  fallback.inference = c("ols", "debiased"),
   seed = NULL
 )
 }
@@ -137,9 +141,11 @@ every trio, using the specific V anchoring that one trio. Defaults to
 \code{TRUE} (since 2026-10-22; previously \code{FALSE}). Set to \code{FALSE}
 to leave confounder sets completely unchanged. Added 2026-09-17.
 
-Since 2026-11-18, only \code{T}- and \code{C}-nodes are filtered: \code{V}-nodes
-in the confounder set are kept, and the trio's own \code{V}-node is taken out
-(it is already a node of the trio).}
+Since 2026-11-30, all nodes of the trio's confounder set (\code{V}-,
+\code{T}- and \code{C}-nodes) are tested against the trio's \code{V}-node
+(from 2026-11-18 to 2026-11-30 only \code{T}- and \code{C}-nodes were tested
+and \code{V}-nodes were kept). The trio's own \code{V}-node is taken out (it
+is already a node of the trio).}
 
 \item{V.filter.cutoff}{numeric, the \code{|cor(Vi, confounder)|} cutoff
 used when \code{V.trioconfounders.filter = TRUE} and
@@ -149,7 +155,7 @@ to \code{0.2} (since 2026-10-22; previously \code{0.35}). Added 2026-09-17.}
 \item{V.filter.method}{character, how a node is judged correlated with the
 trio's \code{V}-node. \code{"BH"} (default): in each trio (after the trio is
 formed), t-test of the marginal correlation (\code{cor.test}) of the trio's
-\code{V}-node with each \code{T}-/\code{C}-node of the trio's confounder set,
+\code{V}-node with each node of the trio's confounder set,
 with Benjamini-Hochberg correction over the tests of this trio only; a node is
 removed when its BH-adjusted p-value is \code{<= V.filter.fdr} (since
 2026-11-20; q-values were used from 2026-11-18 to 2026-11-20).
@@ -158,6 +164,56 @@ removed when its BH-adjusted p-value is \code{<= V.filter.fdr} (since
 
 \item{V.filter.fdr}{numeric, the FDR level of the BH correction used when
 \code{V.filter.method = "BH"}. Defaults to \code{0.05}. Added 2026-11-18.}
+
+\item{trio.conf.combine}{character, how the confounder sets of the
+\code{T}-nodes of a trio (Step 3) or triplet (Step 4) are combined into the
+confounder set used in its regressions. \code{"Vunion"} (default, since
+2026-11-30): \code{V}-nodes of the union of the \code{T}-nodes' sets, plus
+the other nodes (\code{T}, \code{W}, \code{Z}, \code{U}) common to all
+\code{T}-nodes of the trio/triplet (intersection). \code{"intersect"}: only
+the confounders common to all \code{T}-nodes. \code{"union"}: all
+confounders of these \code{T}-nodes (rule before 2026-11-30). A
+\code{Q}-node has no confounder set and is ignored, so a
+\code{[Vi,Tj,Qk]} trio uses the set of \code{Tj} in all cases. In Step 3
+the per-trio V filter is applied after this combination. Added 2026-11-30.}
+
+\item{trio.fallback}{character, OLS fallback of the Step 3 trio analysis.
+\strong{Switched off since 2026-12-04}: the fallback is never used, whatever
+the values of \code{trio.fallback}, \code{fallback.min.df} and
+\code{fallback.inference}; a trio whose OLS cannot run gives \code{NA}
+p-values (model \code{Other.2}). The description below is the behaviour when
+the branch is on (2026-11-30 to 2026-12-04).
+\strong{Automatic}: whatever the value (default \code{"none"} included), when
+a trio has too few samples for OLS to run (residual degrees of freedom, i.e.
+sample size minus the number of trio nodes and confounders, below 1), its
+confounder set is reduced by \code{"plasso"} (below) and a message gives the
+number of such trios. \code{"none"} (default): no other change, OLS as usual.
+\code{"plasso"} or \code{"cap"}: the fallback is also used when the residual
+degrees of freedom are below \code{fallback.min.df}. \code{"plasso"}: the
+confounder set of that trio is reduced by a partial lasso (\pkg{glmnet};
+\code{V} and the other \code{T}-node not penalized, union of the confounders
+selected for the two equations at \code{lambda.min}), capped as for
+\code{"cap"} if still too large. \code{"cap"}: keep the \code{V}-node
+confounders first, then the others by decreasing
+\code{max(|cor(C, T1)|, |cor(C, T2)|)}, up to the number allowed. In both
+cases the same OLS (\code{MRGN::infer.trio}) is then run on the reduced set;
+trios with enough degrees of freedom are not affected. The output trio tables
+get the columns \code{fallback} and \code{n.conf.used}. Added 2026-11-30.}
+
+\item{fallback.min.df}{integer, residual degrees of freedom kept by the
+fallback (at most \code{n - 3 - fallback.min.df} confounders are kept), and,
+for \code{trio.fallback = "plasso"} or \code{"cap"}, the threshold below which
+the fallback is used. Defaults to \code{10}. Added 2026-11-30.}
+
+\item{fallback.inference}{character, inference of a trio that uses the plasso
+fallback. \code{"ols"} (default): the confounders selected by plasso
+(partial lasso of \code{T1 ~ V + T2 + C} and \code{T2 ~ V + T1 + C}) are
+kept and \link[MRGN]{infer.trio} (OLS) is run on the reduced trio.
+\code{"debiased"}: no OLS refit, the p-values of the
+four regression coefficients come from the partial lasso fit with all
+confounders (de-biased lasso, z-test); same tests and same model
+classification as \link[MRGN]{infer.trio}. Ignored for
+\code{trio.fallback = "cap"}. Added 2026-12-02.}
 
 \item{seed}{Integer, random seed for reproducible results in parallel computing.
 If NULL (default), no seed is set}

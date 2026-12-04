@@ -66,6 +66,7 @@ MRGN.TTT <- function (data,
                       added.edges = NULL,
                       dropped.edges = NULL,
                       majority.thresh = 0.3,   # CHANGED (2026-11-09): replaces TTTthresh (default was 0)
+                      trio.conf.combine = c("Vunion", "intersect", "union"), # NEW (2026-11-30)
                       parallel = FALSE,
                       cl = parallel::getDefaultCluster(),
                       chunk.size = NULL,
@@ -101,6 +102,7 @@ MRGN.TTT <- function (data,
                         method = method, maxiter = maxiter,
                         added.edges = added.edges, dropped.edges = dropped.edges,
                         majority.thresh = majority.thresh,
+                        trio.conf.combine = match.arg(trio.conf.combine),
                         verbose = verbose, cl = cl, chunk.size = chunk.size)
 
   out$adjacency <- structure(out$adjacency, class = 'adjacency.matrix')
@@ -128,6 +130,7 @@ MRGN.TTT <- function (data,
                             stringent, solve.conflicts, method, maxiter,
                             added.edges = NULL, dropped.edges = NULL,
                             majority.thresh = 0.3,
+                            trio.conf.combine = "Vunion",
                             verbose = 0L, cl = NULL, chunk.size = NULL) {
   # Initialize outputs
   triplet.set <- triplet.analysis <- NULL
@@ -183,6 +186,7 @@ MRGN.TTT <- function (data,
                                                pi0.meth = pi0.meth,
                                                data = data, confounders = confounders,
                                                n_t = n_t, n_v = n_v, verbose = verbose,
+                                               trio.conf.combine = trio.conf.combine,
                                                cl = cl, chunk.size = chunk.size)
 
       # Step 4.3: Update the adjacency matrix
@@ -247,6 +251,7 @@ MRGN.TTT <- function (data,
                                                   pi0.meth = pi0.meth,
                                                   data = data, confounders = confounders,
                                                   n_t = n_t, n_v = n_v, verbose = verbose,
+                                                  trio.conf.combine = trio.conf.combine,
                                                   cl = cl, chunk.size = chunk.size)
 
         # Step 4.3: Update the adjacency matrix
