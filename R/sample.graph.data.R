@@ -30,8 +30,9 @@
 #' @param degree Integer, average degree (number of connections) per node in the graph. 
 #'   Default is 3
 #'
-#' @param theta Numeric in (0, 1), minor allele frequency for simulating V-nodes (variants). 
-#'   Default is 0.4
+#' @param theta Numeric in (0, 1), minor allele frequency for simulating V-nodes (variants).
+#'   Either one value for all V-nodes, or a vector with one value per V-node
+#'   (length \code{sum(n_v.t)}, NEW 2026-12-04). Default is 0.4
 #'
 #' @param b0 Numeric, intercept/baseline value for simulating node values. Default is 0
 #'
@@ -56,6 +57,9 @@
 #'   confounders, and of the V -> T and T -> T edges when \code{effect.mode = "range"}.
 #'   Default is 0.5
 #'
+#' @param nb.T.per.KU integer, number of T-nodes affected by each U-node (and each
+#'   K-node). Default is 2 (the value used before it became an argument, 2026-12-04)
+#'
 #' @param conf.coef.ranges Named list specifying ranges of coefficient values for different 
 #'   confounder types (W, Z, U, K). Each element should be a vector c(min, max). 
 #'   Default is list(W = c(0.15, 0.5), Z = c(1, 1.5), U = c(0.15, 0.5), K = c(0.15, 0.5))
@@ -73,6 +77,7 @@
 #'   \item \code{dims}: A list with named counts of each node type (n_v, n_t, n_w, n_z, n_u, n_k, n_i)
 #'   \item \code{b0}: The baseline/intercept value used
 #'   \item \code{sigma}: The standard deviation used
+#'   \item \code{theta}: The minor allele frequency of each V-node (NEW 2026-12-04)
 #'   \item \code{adjacency}: The adjacency matrix of the generated graph
 #'   \item \code{effects}: The effects adjacency matrix with coefficient values
 #'   \item \code{igraph}: An igraph object of the generated graph
@@ -107,13 +112,14 @@ sample.graph.data <- function (n_t = 100,
                                graph_type = "scale-free", # ignored when 'method' is supplied
                                method,
                                degree = 3, # connection_prob = 0.05, mixed = "None", # not used now
-                               theta = .4,
+                               theta = .4, # one value, or one value per V-node (NEW 2026-12-04)
                                b0 = 0,
                                b.snp = c(-0.5, 0.5), # b.v
                                b.med = c(-0.8, 0.8), # b.t
                                effect.mode = c("values", "range"), # NEW (2026-12-04)
                                sigma = 0.1,
                                neg.freq = 0.5,
+                               nb.T.per.KU = 2, # NEW (2026-12-04): number of T-nodes per U-node (and K-node)
                                conf.coef.ranges = list(W = c(0.15, 0.5),
                                                        Z = c(1, 1.5),
                                                        U = c(0.15, 0.5),
@@ -138,6 +144,9 @@ sample.graph.data <- function (n_t = 100,
     stop("not yet implemented")
   }
   n_v <- sum(n_v.t)
+  # NEW (2026-12-04): one minor allele frequency per V-node
+  stopifnot(is.numeric(theta), length(theta) %in% c(1, n_v), all(theta > 0 & theta < 1))
+  theta <- rep(theta, length.out = n_v)
   stopifnot(is.numeric(conf.num.vec))
   if (length(conf.num.vec) == 5) {
     number.of.I <- conf.num.vec[5]
@@ -198,6 +207,7 @@ sample.graph.data <- function (n_t = 100,
                          n_t = n_t,
                          conf.coef.ranges = conf.coef.ranges,
                          neg.freq = neg.freq,
+                         nb.T.per.KU = nb.T.per.KU,
                          degree = degree,
                          method = method,
                          effect.mode = effect.mode)
@@ -227,7 +237,7 @@ sample.graph.data <- function (n_t = 100,
 
     if(grepl("V", topo.order[i])){
       X[,location] <- c(sample(c(0, 1, 2), size = sample.size, replace = TRUE,
-                               prob = c((1 -theta)^2, 2 * theta * (1 - theta), theta^2)))
+                               prob = c((1 -theta[location])^2, 2 * theta[location] * (1 - theta[location]), theta[location]^2)))
     }else{
       #catch nodes with no parents of any kind
       if(sum(unlist(lapply(parent.list, is.na)))==6){
@@ -272,6 +282,7 @@ sample.graph.data <- function (n_t = 100,
                           n_i = c(I=as.numeric(number.of.I))),
               b0 = b0,
               sigma = sigma,
+              theta = theta,
               adjacency = graph.attr$adjacency,
               effects = graph.attr$effects.adj,
               igraph = graph.attr$igraph.obj))

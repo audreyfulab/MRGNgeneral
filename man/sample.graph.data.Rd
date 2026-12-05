@@ -19,6 +19,7 @@ sample.graph.data(
   effect.mode = c("values", "range"),
   sigma = 0.1,
   neg.freq = 0.5,
+  nb.T.per.KU = 2,
   conf.coef.ranges = list(W = c(0.15, 0.5), Z = c(1, 1.5), U = c(0.15, 0.5), K = c(0.15,
     0.5)),
   scale = FALSE,
@@ -52,7 +53,8 @@ Default is "scale-free"}
 Default is 3}
 
 \item{theta}{Numeric in (0, 1), minor allele frequency for simulating V-nodes (variants).
-Default is 0.4}
+Either one value for all V-nodes, or a vector with one value per V-node
+(length \code{sum(n_v.t)}, NEW 2026-12-04). Default is 0.4}
 
 \item{b0}{Numeric, intercept/baseline value for simulating node values. Default is 0}
 
@@ -77,6 +79,9 @@ from ranges. Added 2026-12-04.}
 confounders, and of the V -> T and T -> T edges when \code{effect.mode = "range"}.
 Default is 0.5}
 
+\item{nb.T.per.KU}{integer, number of T-nodes affected by each U-node (and each
+K-node). Default is 2 (the value used before it became an argument, 2026-12-04)}
+
 \item{conf.coef.ranges}{Named list specifying ranges of coefficient values for different
 confounder types (W, Z, U, K). Each element should be a vector c(min, max).
 Default is list(W = c(0.15, 0.5), Z = c(1, 1.5), U = c(0.15, 0.5), K = c(0.15, 0.5))}
@@ -95,6 +100,7 @@ A list containing:
 \item \code{dims}: A list with named counts of each node type (n_v, n_t, n_w, n_z, n_u, n_k, n_i)
 \item \code{b0}: The baseline/intercept value used
 \item \code{sigma}: The standard deviation used
+\item \code{theta}: The minor allele frequency of each V-node (NEW 2026-12-04)
 \item \code{adjacency}: The adjacency matrix of the generated graph
 \item \code{effects}: The effects adjacency matrix with coefficient values
 \item \code{igraph}: An igraph object of the generated graph
