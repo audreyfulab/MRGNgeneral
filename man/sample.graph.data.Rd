@@ -11,7 +11,7 @@ sample.graph.data(
   conf.num.vec = c(W = 0, Z = 0, U = 200, K = 0, I = 100),
   graph_type = "scale-free",
   method,
-  degree = 3,
+  degree = 2,
   theta = 0.4,
   b0 = 0,
   b.snp = c(-0.5, 0.5),
@@ -50,7 +50,10 @@ Default is "scale-free"}
 "barabasi", "geometric", or "interEr". If missing, determined from \code{graph_type}}
 
 \item{degree}{Integer, average degree (number of connections) per node in the graph.
-Default is 3}
+Default is 2 (changed from 3 on 2026-12-09). Passed as \code{d} to
+\code{pcalg::randDAG()}. With \code{graph_type = "small-world"} (\code{"watts"})
+each node gets exactly \code{2 * round(degree / 2)} edges, so only even degrees
+are possible (degree = 3 gives 4); degree = 2 gives about 2 for all three graph types.}
 
 \item{theta}{Numeric in (0, 1), minor allele frequency for simulating V-nodes (variants).
 Either one value for all V-nodes, or a vector with one value per V-node

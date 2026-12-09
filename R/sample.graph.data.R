@@ -27,8 +27,11 @@
 #'   \code{pcalg::randDAG}. One of "regular", "watts", "er", "power", "bipartite", 
 #'   "barabasi", "geometric", or "interEr". If missing, determined from \code{graph_type}
 #'
-#' @param degree Integer, average degree (number of connections) per node in the graph. 
-#'   Default is 3
+#' @param degree Integer, average degree (number of connections) per node in the graph.
+#'   Default is 2 (changed from 3 on 2026-12-09). Passed as \code{d} to
+#'   \code{pcalg::randDAG()}. With \code{graph_type = "small-world"} (\code{"watts"})
+#'   each node gets exactly \code{2 * round(degree / 2)} edges, so only even degrees
+#'   are possible (degree = 3 gives 4); degree = 2 gives about 2 for all three graph types.
 #'
 #' @param theta Numeric in (0, 1), minor allele frequency for simulating V-nodes (variants).
 #'   Either one value for all V-nodes, or a vector with one value per V-node
@@ -111,7 +114,7 @@ sample.graph.data <- function (n_t = 100,
                                conf.num.vec = c(W = 0, Z = 0, U = 200, K = 0, I = 100), # c("W","Z", "U","K", "I")
                                graph_type = "scale-free", # ignored when 'method' is supplied
                                method,
-                               degree = 3, # connection_prob = 0.05, mixed = "None", # not used now
+                               degree = 2, # CHANGED (2026-12-09): was 3 (small-world then had degree 4); connection_prob = 0.05, mixed = "None", # not used now
                                theta = .4, # one value, or one value per V-node (NEW 2026-12-04)
                                b0 = 0,
                                b.snp = c(-0.5, 0.5), # b.v
