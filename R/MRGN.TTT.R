@@ -66,7 +66,7 @@ MRGN.TTT <- function (data,
                       added.edges = NULL,
                       dropped.edges = NULL,
                       majority.thresh = 0.3,   # CHANGED (2026-11-09): replaces TTTthresh (default was 0)
-                      trio.conf.combine = c("Vunion", "intersect", "union"), # NEW (2026-11-30)
+                      trio.conf.combine = c("union", "Vunion", "intersect"), # NEW (2026-11-30); default "union" since 2026-12-21
                       parallel = FALSE,
                       cl = parallel::getDefaultCluster(),
                       chunk.size = NULL,
@@ -130,7 +130,7 @@ MRGN.TTT <- function (data,
                             stringent, solve.conflicts, method, maxiter,
                             added.edges = NULL, dropped.edges = NULL,
                             majority.thresh = 0.3,
-                            trio.conf.combine = "Vunion",
+                            trio.conf.combine = "union",
                             verbose = 0L, cl = NULL, chunk.size = NULL) {
   # Initialize outputs
   triplet.set <- triplet.analysis <- NULL

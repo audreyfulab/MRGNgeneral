@@ -2,7 +2,7 @@
 analyse.triplet.set <- function (triplet.set, nb.triplets = NROW(triplet.set), Qlabels = NULL,
                                  alpha, FDRcontrol, fdr, lambda, lambda.step, pi0.meth = "bootstrap",
                                  data, confounders, n_t, n_v, verbose,
-                                 trio.conf.combine = "Vunion",   # NEW (2026-11-30): see combine.conf.sets()
+                                 trio.conf.combine = "union",   # NEW (2026-11-30): see combine.conf.sets()
                                  cl = NULL, chunk.size = NULL) {
   ## CHANGE (2026-11-11): the separate 'none' branch is removed; "none" now goes
   ## through the p.adjust branch below (no correction, threshold alpha), so an NA
@@ -118,7 +118,7 @@ analyse.triplet.i <- function (col.indices,
                                alpha = 0.01,
                                half1 = FALSE,
                                verbose = FALSE,
-                               trio.conf.combine = "Vunion") {      # NEW (2026-11-30)
+                               trio.conf.combine = "union") {      # NEW (2026-11-30)
   # Replace Adj column index by data column index if any of the three nodes is a Q-node
   n_vt <- n_v + n_t
   if (!is.null(Qlabels)) {
@@ -134,7 +134,7 @@ analyse.triplet.i <- function (col.indices,
   }
 
   # For each triplet, combine the confounder sets of the T nodes (a Q-node has none)
-  ## CHANGE (2026-11-30): by default (trio.conf.combine = "Vunion") V-nodes from the
+  ## CHANGE (2026-11-30): with trio.conf.combine = "Vunion" (default 2026-11-30 to 2026-12-20; "union" since 2026-12-21) V-nodes from the
   ## union and all other nodes from the intersection of the T nodes' sets;
   ## "intersect" = intersection only; "union" = rule before 2026-11-30.
   conf.set.triplet <- combine.conf.sets(list(if (col.indices[1] <= n_vt) confounders[[col.indices[1] - n_v]], # Take confounder index if T-node

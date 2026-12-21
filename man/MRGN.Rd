@@ -35,11 +35,13 @@ MRGN(
   chunk.size = NULL,
   verbose = 0L,
   majority.thresh = 0.3,
+  VTT.vote = FALSE,
+  VTT.conflict = c("weighted", "stringent"),
   V.trioconfounders.filter = TRUE,
   V.filter.cutoff = 0.2,
   V.filter.method = c("BH", "cutoff"),
   V.filter.fdr = 0.05,
-  trio.conf.combine = c("Vunion", "intersect", "union"),
+  trio.conf.combine = c("union", "Vunion", "intersect"),
   trio.fallback = c("none", "plasso", "cap"),
   fallback.min.df = 10,
   fallback.inference = c("ols", "debiased"),
@@ -101,7 +103,7 @@ Default is "bootstrap"}
 Passed to \link{update.adjacency.matrix}.}
 
 \item{analyse.trios}{Logical, should Step 3 (VTT trios, followed by the
-majority vote; see \link{MRGN.VTT}) be run? Default is TRUE.
+majority vote if \code{VTT.vote = TRUE}; see \link{MRGN.VTT}) be run? Default is TRUE.
 With \code{FALSE}, Step 4 (if requested) runs directly on \code{adjacency}.
 Added 2026-10-22.}
 
@@ -125,13 +127,15 @@ If NULL (default), no limit is imposed}
 \item{verbose}{Integer, verbosity level. 0 (default) for minimal output, higher values
 for more detailed progress messages}
 
-\item{majority.thresh}{Numeric in \eqn{[0, 1]}, one switch and threshold for
-both majority votes. Default \code{0.3}: both votes are on. \code{0}: no
-majority vote in Step 3 or Step 4 (the original MRGN algorithm). Values
-outside \eqn{[0, 1]} trigger a warning and revert to \code{0.3}.
+\item{majority.thresh}{Numeric in \eqn{[0, 1]}, the threshold of the majority
+votes. Default \code{0.3}. \code{0}: no majority vote in Step 3 or Step 4
+(the original MRGN algorithm). Values outside \eqn{[0, 1]} trigger a warning
+and revert to \code{0.3}. Since 2026-12-18 the Step 3 vote is also switched
+by \code{VTT.vote} (default \code{FALSE}: off), so with the defaults only the
+Step 4 vote is on.
 \itemize{
-\item Step 3 (VTT, see \link{MRGN.VTT}): the T-T block is rebuilt from all
-VTT trios. A T-T edge is kept only if the fraction of trios supporting it
+\item Step 3 (VTT, see \link{MRGN.VTT}; only if \code{VTT.vote = TRUE}): the
+T-T block is rebuilt from all VTT trios. A T-T edge is kept only if the fraction of trios supporting it
 (models \code{M1.1}, \code{M1.2}, \code{M2.1}, \code{M2.2}, \code{M4},
 \code{Other.1}) strictly exceeds \code{majority.thresh}; its direction is
 decided by majority among the directional models.
@@ -140,6 +144,26 @@ edge tested by "candidate trio (2)" triplets is re-decided by majority vote.
 Never removes an edge.
 }
 Replaces \code{VTTthresh} and \code{TTTthresh} (merged on 2026-11-09).}
+
+\item{VTT.vote}{logical, apply the Step 3 (VTT) majority vote? Default
+\code{FALSE} (since 2026-12-18; it was on before): the T-T block after Step 3
+is the one given by the trio updates, as in the original MRGN algorithm. With
+\code{TRUE}, the vote described under \code{majority.thresh} is applied
+(when \code{majority.thresh > 0}). Does not affect the Step 4 (TTT) vote.}
+
+\item{VTT.conflict}{character, how the \code{T}-\code{T} block is set at the
+end of Step 3 (VTT). \code{"weighted"} (default since 2026-12-21): the
+conflict-weighted rule. For each \code{T}-\code{T} pair of the input skeleton,
+from all its \code{[Vi,Tj,Tk]} trios (all iterations): any independence call
+(\code{M0.1}, \code{M0.2}, \code{M3}, \code{Other.2}) removes the pair;
+otherwise its direction is decided by a vote of the directional trios
+(\code{M1.1}, \code{M2.2}: \code{Tj -> Tk}; \code{M1.2}, \code{M2.1}:
+\code{Tk -> Tj}), each weighted by
+\eqn{\max(cor(V_i,T_j)^2, cor(V_i,T_k)^2)}{max(cor(Vi,Tj)^2, cor(Vi,Tk)^2)}; a
+tie keeps both directions. \code{T}-\code{T} pairs with no trio are removed.
+With no \code{[Vi,Tj,Tk]} trio at all, the skeleton is kept unchanged.
+\code{"stringent"}: the result of the iterative trio updates is kept as it is
+(rule before 2026-12-21).}
 
 \item{V.trioconfounders.filter}{logical, should each trio's confounder set be
 dynamically filtered, right before that trio's analysis, to exclude any
@@ -177,12 +201,14 @@ removed when its BH-adjusted p-value is \code{<= V.filter.fdr} (since
 
 \item{trio.conf.combine}{character, how the confounder sets of the
 \code{T}-nodes of a trio (Step 3) or triplet (Step 4) are combined into the
-confounder set used in its regressions. \code{"Vunion"} (default, since
-2026-11-30): \code{V}-nodes of the union of the \code{T}-nodes' sets, plus
-the other nodes (\code{T}, \code{W}, \code{Z}, \code{U}) common to all
-\code{T}-nodes of the trio/triplet (intersection). \code{"intersect"}: only
-the confounders common to all \code{T}-nodes. \code{"union"}: all
-confounders of these \code{T}-nodes (rule before 2026-11-30). A
+confounder set used in its regressions. \code{"union"} (default; the rule
+before 2026-11-30, default again since 2026-12-21): all confounders of these
+\code{T}-nodes. \code{"Vunion"} (default from 2026-11-30 to 2026-12-20):
+\code{V}-nodes of the union of the \code{T}-nodes' sets, plus the other nodes
+(\code{T}, \code{W}, \code{Z}, \code{U}) common to all \code{T}-nodes of the
+trio/triplet (intersection); it drops the nodes that block a \code{V}-node's
+indirect path to \code{Tj}/\code{Tk}, which then looks like a parent.
+\code{"intersect"}: only the confounders common to all \code{T}-nodes. A
 \code{Q}-node has no confounder set and is ignored, so a
 \code{[Vi,Tj,Qk]} trio uses the set of \code{Tj} in all cases. In Step 3
 the per-trio V filter is applied after this combination. Added 2026-11-30.}
@@ -238,7 +264,8 @@ Steps 3 and 4 keep separate iteration counters, each limited by \code{maxiter}.
 The returned \code{niter} is \code{1 +} (extra Step 3 iterations) \code{+}
 (extra Step 4 iterations). The output also contains \code{VTT.adjacency.prevote}
 and \code{VTT.adjacency}, the skeleton after Step 3 before and after the
-majority vote (\code{NULL} if \code{analyse.trios = FALSE}).
+majority vote (\code{NULL} if \code{analyse.trios = FALSE}; the two are identical
+when \code{VTT.vote = FALSE}, the default since 2026-12-18).
 }
 \examples{
 ## Run MRGN on the 'networkA11' data

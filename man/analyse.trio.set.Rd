@@ -29,7 +29,7 @@ analyse.trio.set(
   V.filter.cutoff = 0.2,
   V.filter.method = "BH",
   V.filter.fdr = 0.05,
-  trio.conf.combine = "Vunion",
+  trio.conf.combine = "union",
   trio.fallback = "none",
   fallback.min.df = 10,
   fallback.inference = "ols"

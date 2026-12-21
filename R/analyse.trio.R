@@ -63,7 +63,7 @@ analyse.trio.set <- function(trio.set, nb.trios = NROW(trio.set), Qlabels = NULL
                              V.trioconfounders.filter = TRUE,
                              V.filter.cutoff = 0.2,   # was 0.35 before 2026-10-22
                              V.filter.method = "BH", V.filter.fdr = 0.05,   # NEW (2026-11-20): see trio.conf.set()
-                            trio.conf.combine = "Vunion",   # NEW (2026-11-30): see combine.conf.sets()
+                            trio.conf.combine = "union",   # NEW (2026-11-30): see combine.conf.sets()
                             trio.fallback = "none", fallback.min.df = 10,   # NEW (2026-11-30): see trio.fallback.conf()
                             fallback.inference = "ols") {                     # NEW (2026-12-02): "ols" or "debiased"
   ## CHANGE (2026-11-11): the separate 'none' branch is removed; "none" now goes
@@ -228,7 +228,7 @@ analyse.trio.i <- function (col.indices, # indicate column number in the adjacen
                             V.trioconfounders.filter = TRUE,
                             V.filter.cutoff = 0.2,   # was 0.35 before 2026-10-22
                             V.filter.method = "BH", V.filter.fdr = 0.05,   # NEW (2026-11-20): see trio.conf.set()
-                            trio.conf.combine = "Vunion",   # NEW (2026-11-30): see combine.conf.sets()
+                            trio.conf.combine = "union",   # NEW (2026-11-30): see combine.conf.sets()
                             trio.fallback = "none", fallback.min.df = 10,   # NEW (2026-11-30): see trio.fallback.conf()
                             fallback.inference = "ols") {                     # NEW (2026-12-02): "ols" or "debiased"
 
@@ -336,11 +336,11 @@ analyse.trio.i <- function (col.indices, # indicate column number in the adjacen
 trio.conf.set <- function (col.indices, data, n_v, n_t, confounders,
                            V.trioconfounders.filter = TRUE, V.filter.cutoff = 0.2,
                            V.filter.method = "BH", V.filter.fdr = 0.05,  # NEW (2026-11-20)
-                           trio.conf.combine = "Vunion") {                # NEW (2026-11-30)
+                           trio.conf.combine = "union") {                # NEW (2026-11-30)
   n_vt <- n_t + n_v
 
   # For each trio, combine the confounder sets of the T nodes (a Q-node has none)
-  ## CHANGE (2026-11-30): by default (trio.conf.combine = "Vunion") V-nodes from the
+  ## CHANGE (2026-11-30): with trio.conf.combine = "Vunion" (default 2026-11-30 to 2026-12-20; "union" since 2026-12-21) V-nodes from the
   ## union and all other nodes from the intersection of the T nodes' sets;
   ## "intersect" = intersection only; "union" = rule before 2026-11-30.
   ## A VTQ trio has one T node, so its set is that T node's set in both cases.
@@ -424,10 +424,10 @@ trio.conf.set <- function (col.indices, data, n_v, n_t, confounders,
 ## sets  : list of confounder vectors, one per node (NULL for a Q-node)
 ## n.T   : number of T nodes in the trio / triplet (Q-nodes are not counted)
 ## method: "intersect" -> confounders common to all T nodes
-##         "union"     -> all confounders of the T nodes, as before (duplicates kept)
-##         "Vunion"    -> V-nodes (column <= n_v): union; other nodes: intersection (default, 2026-11-30)
+##         "union"     -> all confounders of the T nodes, as before (duplicates kept) (default again since 2026-12-21)
+##         "Vunion"    -> V-nodes (column <= n_v): union; other nodes: intersection (default 2026-11-30 to 2026-12-20)
 ## n_v   : number of V-nodes (needed for "Vunion" only)
-combine.conf.sets <- function (sets, n.T, method = "Vunion", n_v = 0) {
+combine.conf.sets <- function (sets, n.T, method = "union", n_v = 0) {
   sets <- sets[!vapply(sets, is.null, logical(1))]   # drop Q-nodes (no set)
   if (identical(method, "union"))
     return(do.call(c, unname(sets)))

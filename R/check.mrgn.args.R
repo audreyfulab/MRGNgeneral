@@ -22,6 +22,15 @@
   list(cl = cl, chunk.size = chunk.size)
 }
 
+# Internal: validate VTT.vote (MRGN() and MRGN.VTT(); added 2026-12-18).
+.mrgn.check.VTT.vote <- function (VTT.vote) {
+  if (!is.logical(VTT.vote) || length(VTT.vote) != 1 || is.na(VTT.vote)) {
+    warning("VTT.vote must be TRUE or FALSE; reverting to default FALSE.")
+    VTT.vote <- FALSE
+  }
+  VTT.vote
+}
+
 # Internal: validate majority.thresh (shared by MRGN(), MRGN.VTT() and MRGN.TTT()).
 # Since 2026-11-09 this one argument replaces VTTthresh and TTTthresh: 0 = no
 # majority vote in Step 3 or Step 4; > 0 = both votes on, with this threshold.

@@ -3,8 +3,12 @@
 #' Run Step 3 of the MRGN algorithm on its own: form \code{[Vi,Tj,Tk]} (and
 #' \code{[Vi,Tj,Qk]}) trios from the current skeleton, infer each trio's causal
 #' structure, update the adjacency matrix, and iterate as long as new edges are
-#' added; then (if \code{majority.thresh > 0}) replace the \code{T}-\code{T} block by
-#' the majority vote over all VTT trios. This is exactly the VTT part of
+#' added; then (with \code{VTT.conflict = "weighted"}, the default since
+#' 2026-12-21) rebuild the \code{T}-\code{T} block from all VTT trios by the
+#' conflict-weighted rule (see \code{VTT.conflict} in \link{MRGN}); then (only if
+#' \code{VTT.vote = TRUE} and \code{majority.thresh > 0}; off by default since
+#' 2026-12-18) replace the \code{T}-\code{T} block by the majority vote over all
+#' VTT trios. This is exactly the VTT part of
 #' \link{MRGN}, split out on 2026-10-22 so that it can be called separately,
 #' e.g. to inspect the VTT result before running \link{MRGN.TTT} on it.
 #'
@@ -12,9 +16,15 @@
 #'
 #' @return an object of class \code{'MRGN.VTT'}, a list with elements
 #' \describe{
-#' \item{\code{adjacency}}{the adjacency matrix after Step 3 and the majority vote.}
-#' \item{\code{adjacency.prevote}}{the adjacency matrix after Step 3, before the
-#' majority vote (identical to \code{adjacency} when \code{majority.thresh = 0}).}
+#' \item{\code{adjacency}}{the adjacency matrix after Step 3 (and the majority
+#' vote, if \code{VTT.vote = TRUE}).}
+#' \item{\code{adjacency.prevote}}{the adjacency matrix after Step 3 (and the
+#' conflict-weighted rule), before the majority vote (identical to
+#' \code{adjacency} when the vote is off: \code{VTT.vote = FALSE}, the default,
+#' or \code{majority.thresh = 0}).}
+#' \item{\code{adjacency.iter}}{the adjacency matrix at the end of the Step 3
+#' iterations, before the conflict-weighted rule (identical to
+#' \code{adjacency.prevote} when \code{VTT.conflict = "stringent"}). Added 2026-12-21.}
 #' \item{\code{trio.set}, \code{trio.analysis}, \code{iter.nb.trios}}{all
 #' \code{[Vi,Tj,Tk]} trios analysed, their analysis results, and the number of
 #' trios formed at each iteration.}
@@ -57,11 +67,13 @@ MRGN.VTT <- function (data,
                       chunk.size = NULL,
                       verbose = 0L,
                       majority.thresh = 0.3,
+                      VTT.vote = FALSE,                          # NEW (2026-12-18): VTT majority vote off by default
+                      VTT.conflict = c("weighted", "stringent"), # NEW (2026-12-21): conflict-weighted T-T rule (default)
                       V.trioconfounders.filter = TRUE,
                       V.filter.cutoff = 0.2,
                       V.filter.method = c("BH", "cutoff"),       # NEW (2026-11-18); "BH" since 2026-11-20
                       V.filter.fdr = 0.05,                       # NEW (2026-11-18)
-                      trio.conf.combine = c("Vunion", "intersect", "union"), # NEW (2026-11-30)
+                      trio.conf.combine = c("union", "Vunion", "intersect"), # NEW (2026-11-30); default "union" since 2026-12-21 (was "Vunion")
                       trio.fallback = c("none", "plasso", "cap"),  # NEW (2026-11-30)
                       fallback.min.df = 10,                        # NEW (2026-11-30)
                       fallback.inference = c("ols", "debiased"),     # NEW (2026-12-02)
@@ -75,6 +87,7 @@ MRGN.VTT <- function (data,
 
   eval(check.mrgn.args())
   majority.thresh <- .mrgn.check.majority.thresh(majority.thresh)
+  VTT.vote <- .mrgn.check.VTT.vote(VTT.vote)
 
   out <- .MRGN.VTT.core(data = data, adjacency = adjacency,
                         n_v = n_v, n_t = n_t, n_q = n_q, Qlabels = Qlabels,
@@ -84,6 +97,7 @@ MRGN.VTT <- function (data,
                         use.perm = use.perm, gamma = gamma, is.CNA = is.CNA, nperms = nperms,
                         stringent = stringent, solve.conflicts = solve.conflicts,
                         method = method, maxiter = maxiter, majority.thresh = majority.thresh,
+                        VTT.vote = VTT.vote, VTT.conflict = match.arg(VTT.conflict),
                         V.trioconfounders.filter = V.trioconfounders.filter,
                         V.filter.cutoff = V.filter.cutoff,
                         V.filter.method = match.arg(V.filter.method), V.filter.fdr = V.filter.fdr,
@@ -93,6 +107,7 @@ MRGN.VTT <- function (data,
 
   out$adjacency <- structure(out$adjacency, class = 'adjacency.matrix')
   out$adjacency.prevote <- structure(out$adjacency.prevote, class = 'adjacency.matrix')
+  out$adjacency.iter <- structure(out$adjacency.iter, class = 'adjacency.matrix')
   out$input.adjacency <- structure(Adj0, class = 'adjacency.matrix')
   out$Qlabels <- Qlabels
   out$call <- mcall
@@ -109,12 +124,16 @@ MRGN.VTT <- function (data,
                             use.perm, gamma, is.CNA, nperms,
                             stringent, solve.conflicts, method, maxiter, majority.thresh,
                             V.trioconfounders.filter, V.filter.cutoff,
+                            VTT.vote = FALSE, VTT.conflict = "weighted",
                             V.filter.method = "BH", V.filter.fdr = 0.05,
-                            trio.conf.combine = "Vunion",
+                            trio.conf.combine = "union",
                             trio.fallback = "none", fallback.min.df = 10, fallback.inference = "ols",
                             verbose = 0L, cl = NULL, chunk.size = NULL) {
   ### Save the current Adjacency matrix
   old.adjacency <- adjacency
+  ## NEW (2026-12-21): the input skeleton, for VTT.conflict = "weighted"
+  ## (old.adjacency is overwritten in the iterations below)
+  input.adjacency <- adjacency
 
   ### CHANGE (2026-11-20): the V filter test is done inside each trio analysis
   ### (trio.conf.set()), with one q-value family per trio. The 2026-11-18 version
@@ -466,12 +485,27 @@ MRGN.VTT <- function (data,
     Not.fully.directed <- any(rowSums((adjacency + t(adjacency)) == 2) > 0)
   }
 
+  # NEW (2026-12-21): skeleton at the end of the iterations (returned for comparison)
+  adjacency.iter <- adjacency
+
+  # NEW (2026-12-21): conflict-weighted T-T rule (VTT.conflict = "weighted", default).
+  # Rebuilds the T-T block from the input skeleton and ALL [Vi,Tj,Tk] trios of each pair;
+  # see .tt_conflict_weighted(). With no T-T trio at all, the skeleton is kept unchanged.
+  if (identical(VTT.conflict, "weighted") && !is.null(trio.set) && !is.null(trio.analysis)) {
+    adjacency <- .tt_conflict_weighted(adjacency = adjacency, skeleton = input.adjacency,
+                                       ts = trio.set, md = as.character(trio.analysis$Inferred.Model),
+                                       data = data, n_v = n_v, n_t = n_t)
+    Not.fully.directed <- any(rowSums((adjacency + t(adjacency)) == 2) > 0)
+  }
+
   # Keep the Step 3 skeleton before the vote (returned for comparison)
   adjacency.prevote <- adjacency
 
   # Apply the majority vote on T-T block before Step 4 so that Step 4
   # propagates from the majority-vote skeleton rather than the raw iterative skeleton.
-  if (majority.thresh > 0 && !is.null(trio.set) && !is.null(trio.analysis)) {
+  # CHANGE (2026-12-18): only if VTT.vote = TRUE (default FALSE: the vote is off and
+  # the T-T block is the one given by the trio updates).
+  if (isTRUE(VTT.vote) && majority.thresh > 0 && !is.null(trio.set) && !is.null(trio.analysis)) {
     Tidx <- (n_v + 1L):(n_v + n_t)
     adjacency <- .majority_adj(adjacency = adjacency,
                                ts        = trio.set,
@@ -483,6 +517,7 @@ MRGN.VTT <- function (data,
 
   list(adjacency = adjacency,
        adjacency.prevote = adjacency.prevote,
+       adjacency.iter = adjacency.iter,
        trio.set = trio.set,
        iter.nb.trios = iter.nb.trios,
        trio.analysis = trio.analysis,
@@ -493,6 +528,48 @@ MRGN.VTT <- function (data,
        dropped.edges = dropped.edges,
        niter = iter,
        Not.fully.directed = Not.fully.directed)
+}
+
+# Conflict-weighted T-T rule of Step 3 (VTT.conflict = "weighted"; added 2026-12-21,
+# tested in 2026Simulation/hpc_mrgn/oldnew_compare as tt.conflict = "weighted.drop").
+# For each T-T pair of the input skeleton, from all its [Vi,Tj,Tk] trios (all iterations):
+#   - any independence call (M0.1, M0.2, M3, Other.2) removes the pair (as with stringent = TRUE);
+#   - otherwise the direction is decided by a vote of the directional trios
+#     (M1.1 / M2.2: Tj -> Tk; M1.2 / M2.1: Tk -> Tj), each weighted by max(cor(Vi,Tj)^2, cor(Vi,Tk)^2);
+#     a tie (or no directional trio, e.g. only M4 / Other.1) keeps both directions;
+#   - pairs tested by trios but absent from the input skeleton keep their current state;
+#   - T-T pairs with no trio carry no V evidence and are removed.
+# V-T (and Q) edges are left as the iterations made them. With no T-T trio at all, the
+# adjacency is returned unchanged (with a message).
+.tt_conflict_weighted <- function(adjacency, skeleton, ts, md, data, n_v, n_t) {
+  ts <- as.matrix(ts)
+  ok <- !is.na(md); ts <- ts[ok, , drop = FALSE]; md <- md[ok]
+  tt <- ts[, 2] > n_v & ts[, 2] <= n_v + n_t & ts[, 3] > n_v & ts[, 3] <= n_v + n_t
+  ts <- ts[tt, , drop = FALSE]; md <- md[tt]
+  if (!NROW(ts)) {
+    message("MRGN Step 3: no [Vi,Tj,Tk] trio; VTT.conflict = 'weighted' leaves the T-T skeleton unchanged.")
+    return(adjacency)
+  }
+  r2 <- function(a, b) suppressWarnings(mapply(function(i, j)
+    stats::cor(data[, i], data[, j], use = "pairwise.complete.obs")^2, a, b))
+  w <- pmax(r2(ts[, 1], ts[, 2]), r2(ts[, 1], ts[, 3])); w[is.na(w)] <- 0
+  lo <- pmin(ts[, 2], ts[, 3]); hi <- pmax(ts[, 2], ts[, 3]); key <- paste0(lo, ".", hi)
+  indep <- md %in% c("M0.1", "M0.2", "M3", "Other.2")
+  fwd <- md %in% c("M1.1", "M2.2"); bwd <- md %in% c("M1.2", "M2.1")   # column 2 -> column 3 / column 3 -> column 2
+  lohi <- (fwd & ts[, 2] == lo) | (bwd & ts[, 3] == lo)                  # vote for lo -> hi
+  hilo <- (fwd & ts[, 2] == hi) | (bwd & ts[, 3] == hi)                  # vote for hi -> lo
+  A <- adjacency
+  for (k in unique(key)) {
+    i <- which(key == k); a <- lo[i[1]]; b <- hi[i[1]]
+    if (any(indep[i])) { A[a, b] <- 0; A[b, a] <- 0; next }
+    if (skeleton[a, b] == 0 && skeleton[b, a] == 0) next
+    ab <- sum(w[i][lohi[i]]); ba <- sum(w[i][hilo[i]])
+    if (ab > ba) { A[a, b] <- 1; A[b, a] <- 0 } else if (ba > ab) { A[b, a] <- 1; A[a, b] <- 0 } else { A[a, b] <- 1; A[b, a] <- 1 }
+  }
+  Ti <- n_v + seq_len(n_t); seen <- matrix(FALSE, n_t, n_t)
+  seen[cbind(lo - n_v, hi - n_v)] <- TRUE; seen <- seen | t(seen)
+  A[Ti, Ti][!seen] <- 0
+  A
 }
 
 # Majority vote over VTT trios (moved from R/MRGN.R on 2026-10-22); also used

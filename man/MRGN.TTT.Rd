@@ -27,7 +27,7 @@ MRGN.TTT(
   added.edges = NULL,
   dropped.edges = NULL,
   majority.thresh = 0.3,
-  trio.conf.combine = c("Vunion", "intersect", "union"),
+  trio.conf.combine = c("union", "Vunion", "intersect"),
   parallel = FALSE,
   cl = parallel::getDefaultCluster(),
   chunk.size = NULL,
@@ -110,12 +110,14 @@ revert to \code{0.3}. Replaces \code{TTTthresh} (merged with
 
 \item{trio.conf.combine}{character, how the confounder sets of the
 \code{T}-nodes of a trio (Step 3) or triplet (Step 4) are combined into the
-confounder set used in its regressions. \code{"Vunion"} (default, since
-2026-11-30): \code{V}-nodes of the union of the \code{T}-nodes' sets, plus
-the other nodes (\code{T}, \code{W}, \code{Z}, \code{U}) common to all
-\code{T}-nodes of the trio/triplet (intersection). \code{"intersect"}: only
-the confounders common to all \code{T}-nodes. \code{"union"}: all
-confounders of these \code{T}-nodes (rule before 2026-11-30). A
+confounder set used in its regressions. \code{"union"} (default; the rule
+before 2026-11-30, default again since 2026-12-21): all confounders of these
+\code{T}-nodes. \code{"Vunion"} (default from 2026-11-30 to 2026-12-20):
+\code{V}-nodes of the union of the \code{T}-nodes' sets, plus the other nodes
+(\code{T}, \code{W}, \code{Z}, \code{U}) common to all \code{T}-nodes of the
+trio/triplet (intersection); it drops the nodes that block a \code{V}-node's
+indirect path to \code{Tj}/\code{Tk}, which then looks like a parent.
+\code{"intersect"}: only the confounders common to all \code{T}-nodes. A
 \code{Q}-node has no confounder set and is ignored, so a
 \code{[Vi,Tj,Qk]} trio uses the set of \code{Tj} in all cases. In Step 3
 the per-trio V filter is applied after this combination. Added 2026-11-30.}
