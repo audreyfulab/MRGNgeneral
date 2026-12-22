@@ -77,6 +77,11 @@ matteApply <- function (X, MARGIN, FUN, ..., chunk.size = NULL, simplify = TRUE,
       )
     }
     else {
+      ## FIX (2026-12-22): coerce to a matrix as apply() does in the serial branch.
+      ## For a data.frame X (e.g. expand.grid() in get.conf.sets()), X[i, ] was a
+      ## one-row data.frame, i.e. a list, and the workers failed with "invalid
+      ## subscript type 'list'". Serial results are unchanged.
+      X <- as.matrix(X)
       Nb.elts <- dim(X)[MARGIN]
       if (MARGIN == 2)
         X <- t(X)
