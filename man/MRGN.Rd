@@ -34,8 +34,8 @@ MRGN(
   cl = parallel::getDefaultCluster(),
   chunk.size = NULL,
   verbose = 0L,
-  majority.thresh = 0.3,
-  VTT.vote = FALSE,
+  majority.thresh = NULL,
+  VTT.vote = NULL,
   VTT.conflict = c("weighted", "stringent"),
   V.trioconfounders.filter = TRUE,
   V.filter.cutoff = 0.2,
@@ -103,7 +103,7 @@ Default is "bootstrap"}
 Passed to \link{update.adjacency.matrix}.}
 
 \item{analyse.trios}{Logical, should Step 3 (VTT trios, followed by the
-majority vote if \code{VTT.vote = TRUE}; see \link{MRGN.VTT}) be run? Default is TRUE.
+conflict-weighted \code{T}-\code{T} rule; see \link{MRGN.VTT}) be run? Default is TRUE.
 With \code{FALSE}, Step 4 (if requested) runs directly on \code{adjacency}.
 Added 2026-10-22.}
 
@@ -127,29 +127,9 @@ If NULL (default), no limit is imposed}
 \item{verbose}{Integer, verbosity level. 0 (default) for minimal output, higher values
 for more detailed progress messages}
 
-\item{majority.thresh}{Numeric in \eqn{[0, 1]}, the threshold of the majority
-votes. Default \code{0.3}. \code{0}: no majority vote in Step 3 or Step 4
-(the original MRGN algorithm). Values outside \eqn{[0, 1]} trigger a warning
-and revert to \code{0.3}. Since 2026-12-18 the Step 3 vote is also switched
-by \code{VTT.vote} (default \code{FALSE}: off), so with the defaults only the
-Step 4 vote is on.
-\itemize{
-\item Step 3 (VTT, see \link{MRGN.VTT}; only if \code{VTT.vote = TRUE}): the
-T-T block is rebuilt from all VTT trios. A T-T edge is kept only if the fraction of trios supporting it
-(models \code{M1.1}, \code{M1.2}, \code{M2.1}, \code{M2.2}, \code{M4},
-\code{Other.1}) strictly exceeds \code{majority.thresh}; its direction is
-decided by majority among the directional models.
-\item Step 4 (TTT, see \link{MRGN.TTT}): the direction of each \code{Tj-Tk}
-edge tested by "candidate trio (2)" triplets is re-decided by majority vote.
-Never removes an edge.
-}
-Replaces \code{VTTthresh} and \code{TTTthresh} (merged on 2026-11-09).}
-
-\item{VTT.vote}{logical, apply the Step 3 (VTT) majority vote? Default
-\code{FALSE} (since 2026-12-18; it was on before): the T-T block after Step 3
-is the one given by the trio updates, as in the original MRGN algorithm. With
-\code{TRUE}, the vote described under \code{majority.thresh} is applied
-(when \code{majority.thresh > 0}). Does not affect the Step 4 (TTT) vote.}
+\item{majority.thresh, VTT.vote}{removed on 2026-12-22, together with the
+majority votes of Step 3 (VTT) and Step 4 (TTT). Kept only so that old calls
+still run: any value other than \code{NULL} is ignored, with a warning.}
 
 \item{VTT.conflict}{character, how the \code{T}-\code{T} block is set at the
 end of Step 3 (VTT). \code{"weighted"} (default since 2026-12-21): the
@@ -262,10 +242,9 @@ Since 2026-10-22, \code{MRGN} checks its arguments once and then calls the
 workers behind \link{MRGN.VTT} (Step 3) and \link{MRGN.TTT} (Step 4) in turn.
 Steps 3 and 4 keep separate iteration counters, each limited by \code{maxiter}.
 The returned \code{niter} is \code{1 +} (extra Step 3 iterations) \code{+}
-(extra Step 4 iterations). The output also contains \code{VTT.adjacency.prevote}
-and \code{VTT.adjacency}, the skeleton after Step 3 before and after the
-majority vote (\code{NULL} if \code{analyse.trios = FALSE}; the two are identical
-when \code{VTT.vote = FALSE}, the default since 2026-12-18).
+(extra Step 4 iterations). The output also contains \code{VTT.adjacency}, the
+skeleton after Step 3 that enters Step 4 (\code{NULL} if \code{analyse.trios = FALSE}).
+The majority votes of Step 3 and Step 4 were removed on 2026-12-22.
 }
 \examples{
 ## Run MRGN on the 'networkA11' data

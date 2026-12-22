@@ -20,23 +20,12 @@
 #' \code{NULL} (none), or taken from \code{adjacency} when it is an
 #' \code{'MRGN.VTT'} or \code{'MRGN'} object.
 #'
-#' @param majority.thresh Numeric in \eqn{[0, 1]}, the same switch and threshold
-#'   as in \link{MRGN} and \link{MRGN.VTT}. Default \code{0.3}: vote on.
-#'   \code{0}: no vote, Step 4 runs as its sequential pass alone. When in
-#'   \eqn{(0, 1]}, after Step 4 the direction of every \code{Tj-Tk} edge tested
-#'   by "candidate trio (2)" triplets (\code{Ti -> Tj - Tk}) is re-decided by
-#'   majority vote over all such triplets: the edge is directed only if the
-#'   fraction of triplets voting \code{M1.1} or \code{M2.1} (as opposed to
-#'   \code{"Other"}) strictly exceeds \code{majority.thresh}, by the majority
-#'   among those votes (\code{M1.1}: \code{Tj -> Tk}; \code{M2.1}:
-#'   \code{Tk -> Tj}; a tie leaves it undirected). Unlike the Step 3 vote, this
-#'   never removes an edge. Values outside \eqn{[0, 1]} trigger a warning and
-#'   revert to \code{0.3}. Replaces \code{TTTthresh} (merged with
-#'   \code{VTTthresh} on 2026-11-09; default was \code{0}).
+#' @param majority.thresh removed on 2026-12-22, together with the
+#'   majority vote of Step 4 (TTT). Kept only so that old calls
+#'   still run: any value other than \code{NULL} is ignored, with a warning.
 #'
 #' @return an object of class \code{'MRGN.TTT'}, a list with elements
-#' \code{adjacency}, \code{adjacency.prevote} (before the majority vote;
-#' identical to \code{adjacency} when \code{majority.thresh = 0}),
+#' \code{adjacency},
 #' \code{triplet.set}, \code{iter.nb.triplets},
 #' \code{triplet.analysis}, \code{Qtriplet.set}, \code{iter.nb.Qtriplets},
 #' \code{Qtriplet.analysis}, \code{added.edges}, \code{dropped.edges},
@@ -65,7 +54,7 @@ MRGN.TTT <- function (data,
                       maxiter = NULL,
                       added.edges = NULL,
                       dropped.edges = NULL,
-                      majority.thresh = 0.3,   # CHANGED (2026-11-09): replaces TTTthresh (default was 0)
+                      majority.thresh = NULL,  # REMOVED (2026-12-22): TTT majority vote deleted; ignored (warning if set)
                       trio.conf.combine = c("union", "Vunion", "intersect"), # NEW (2026-11-30); default "union" since 2026-12-21
                       parallel = FALSE,
                       cl = parallel::getDefaultCluster(),
@@ -91,7 +80,7 @@ MRGN.TTT <- function (data,
   chunk.size <- par.setup$chunk.size
 
   eval(check.mrgn.args())
-  majority.thresh <- .mrgn.check.majority.thresh(majority.thresh)
+  .mrgn.vote.removed(majority.thresh = majority.thresh)
 
   out <- .MRGN.TTT.core(data = data, adjacency = adjacency,
                         n_v = n_v, n_t = n_t, n_q = n_q, Qlabels = Qlabels,
@@ -101,12 +90,10 @@ MRGN.TTT <- function (data,
                         stringent = stringent, solve.conflicts = solve.conflicts,
                         method = method, maxiter = maxiter,
                         added.edges = added.edges, dropped.edges = dropped.edges,
-                        majority.thresh = majority.thresh,
                         trio.conf.combine = match.arg(trio.conf.combine),
                         verbose = verbose, cl = cl, chunk.size = chunk.size)
 
   out$adjacency <- structure(out$adjacency, class = 'adjacency.matrix')
-  out$adjacency.prevote <- structure(out$adjacency.prevote, class = 'adjacency.matrix')
   out$input.adjacency <- structure(Adj0, class = 'adjacency.matrix')
   out$Qlabels <- Qlabels
   out$call <- mcall
@@ -129,7 +116,6 @@ MRGN.TTT <- function (data,
                             alpha, FDRcontrol, fdr, lambda, lambda.step, pi0.meth,
                             stringent, solve.conflicts, method, maxiter,
                             added.edges = NULL, dropped.edges = NULL,
-                            majority.thresh = 0.3,
                             trio.conf.combine = "union",
                             verbose = 0L, cl = NULL, chunk.size = NULL) {
   # Initialize outputs
@@ -476,37 +462,12 @@ MRGN.TTT <- function (data,
 
   }
 
-  # Keep the Step 4 skeleton before the TTT vote (returned for comparison)
-  adjacency.prevote <- adjacency
-
-  ## ---- TTT majority vote (re-added 2026-10-29 as TTTthresh, default off;
-  ## since 2026-11-09 switched by majority.thresh, shared with Step 3, default 0.3) ----
-  ## Same rule as the TTTthresh option added on 2026-07-26 (commit b2e7ddc) and
-  ## removed on 2026-08-19 (commit 82b2fe6): for "candidate trio (2)" triplets
-  ## [Ti,Tj,Tk] (Ti -> Tj established, Tj - Tk undirected), all triplets testing
-  ## the same Tj-Tk pair are pooled; if the fraction voting M1.1 or M2.1 (i.e. not
-  ## "Other") strictly exceeds majority.thresh, Tj-Tk is directed by the majority of
-  ## those votes (M1.1: Tj -> Tk, M2.1: Tk -> Tj; a tie leaves it undirected).
-  ## Unlike the Step 3 vote, this never removes an edge (clear.tt = FALSE): Tj-Tk is
-  ## known to exist, so pairs at or below the threshold, or never tested by a
-  ## type-2 triplet, are left as Step 4's sequential pass produced them.
-  if (majority.thresh > 0 && !is.null(triplet.set) && !is.null(triplet.analysis)) {
-    type2 <- triplet.set[, 4] == 2
-    if (any(type2)) {
-      Tidx <- (n_v + 1L):(n_v + n_t)
-      adjacency <- .majority_adj(adjacency = adjacency,
-                                 ts        = triplet.set[type2, , drop = FALSE],
-                                 ana       = triplet.analysis[type2, , drop = FALSE],
-                                 Tidx      = Tidx,
-                                 keep      = c("M1.1", "M2.1"),
-                                 thresh    = majority.thresh,
-                                 clear.tt  = FALSE)
-      Not.fully.directed <- any(rowSums((adjacency + t(adjacency)) == 2) > 0)
-    }
-  }
+  ## REMOVED (2026-12-22): the TTT majority vote (majority.thresh, default 0.3 since
+  ## 2026-11-09), which re-directed Tj-Tk edges tested by "candidate trio (2)"
+  ## triplets by a vote over those triplets. Step 4 now returns the result of the
+  ## sequential triplet passes above.
 
   list(adjacency = adjacency,
-       adjacency.prevote = adjacency.prevote,
        triplet.set = triplet.set,
        iter.nb.triplets = iter.nb.triplets,
        triplet.analysis = triplet.analysis,

@@ -60,7 +60,7 @@
 #'   Default is "bootstrap"
 #'
 #' @param analyse.trios Logical, should Step 3 (VTT trios, followed by the
-#'   majority vote if \code{VTT.vote = TRUE}; see \link{MRGN.VTT}) be run? Default is TRUE.
+#'   conflict-weighted \code{T}-\code{T} rule; see \link{MRGN.VTT}) be run? Default is TRUE.
 #'   With \code{FALSE}, Step 4 (if requested) runs directly on \code{adjacency}.
 #'   Added 2026-10-22.
 #'
@@ -89,23 +89,9 @@
 #' \code{'M2'} trio structures be dropped during adjacency matrix update?
 #' Passed to \link{update.adjacency.matrix}.
 #'
-#' @param majority.thresh Numeric in \eqn{[0, 1]}, the threshold of the majority
-#'   votes. Default \code{0.3}. \code{0}: no majority vote in Step 3 or Step 4
-#'   (the original MRGN algorithm). Values outside \eqn{[0, 1]} trigger a warning
-#'   and revert to \code{0.3}. Since 2026-12-18 the Step 3 vote is also switched
-#'   by \code{VTT.vote} (default \code{FALSE}: off), so with the defaults only the
-#'   Step 4 vote is on.
-#'   \itemize{
-#'   \item Step 3 (VTT, see \link{MRGN.VTT}; only if \code{VTT.vote = TRUE}): the
-#'   T-T block is rebuilt from all VTT trios. A T-T edge is kept only if the fraction of trios supporting it
-#'   (models \code{M1.1}, \code{M1.2}, \code{M2.1}, \code{M2.2}, \code{M4},
-#'   \code{Other.1}) strictly exceeds \code{majority.thresh}; its direction is
-#'   decided by majority among the directional models.
-#'   \item Step 4 (TTT, see \link{MRGN.TTT}): the direction of each \code{Tj-Tk}
-#'   edge tested by "candidate trio (2)" triplets is re-decided by majority vote.
-#'   Never removes an edge.
-#'   }
-#'   Replaces \code{VTTthresh} and \code{TTTthresh} (merged on 2026-11-09).
+#' @param majority.thresh,VTT.vote removed on 2026-12-22, together with the
+#'   majority votes of Step 3 (VTT) and Step 4 (TTT). Kept only so that old calls
+#'   still run: any value other than \code{NULL} is ignored, with a warning.
 #'
 #' @param VTT.conflict character, how the \code{T}-\code{T} block is set at the
 #'   end of Step 3 (VTT). \code{"weighted"} (default since 2026-12-21): the
@@ -120,12 +106,6 @@
 #'   With no \code{[Vi,Tj,Tk]} trio at all, the skeleton is kept unchanged.
 #'   \code{"stringent"}: the result of the iterative trio updates is kept as it is
 #'   (rule before 2026-12-21).
-#'
-#' @param VTT.vote logical, apply the Step 3 (VTT) majority vote? Default
-#'   \code{FALSE} (since 2026-12-18; it was on before): the T-T block after Step 3
-#'   is the one given by the trio updates, as in the original MRGN algorithm. With
-#'   \code{TRUE}, the vote described under \code{majority.thresh} is applied
-#'   (when \code{majority.thresh > 0}). Does not affect the Step 4 (TTT) vote.
 #'
 #' @param cl,chunk.size optional arguments for parallel computing, passed to
 #' \link[parallel]{parLapply} (when supplied).
@@ -221,10 +201,9 @@
 #' workers behind \link{MRGN.VTT} (Step 3) and \link{MRGN.TTT} (Step 4) in turn.
 #' Steps 3 and 4 keep separate iteration counters, each limited by \code{maxiter}.
 #' The returned \code{niter} is \code{1 +} (extra Step 3 iterations) \code{+}
-#' (extra Step 4 iterations). The output also contains \code{VTT.adjacency.prevote}
-#' and \code{VTT.adjacency}, the skeleton after Step 3 before and after the
-#' majority vote (\code{NULL} if \code{analyse.trios = FALSE}; the two are identical
-#' when \code{VTT.vote = FALSE}, the default since 2026-12-18).
+#' (extra Step 4 iterations). The output also contains \code{VTT.adjacency}, the
+#' skeleton after Step 3 that enters Step 4 (\code{NULL} if \code{analyse.trios = FALSE}).
+#' The majority votes of Step 3 and Step 4 were removed on 2026-12-22.
 #'
 #' @seealso \link{MRGN.VTT}, \link{MRGN.TTT}; \link[MRGN]{infer.trio} for inferring edges in small networks of one
 #'  genetic variant and only two genes.
@@ -314,8 +293,8 @@ MRGN <- function (data, # input n-by-m data matrix: 'n_v' Variants, 'n_t' Phenot
                   cl = parallel::getDefaultCluster(),
                   chunk.size = NULL, # scalar number; number of invocations of fun or FUN in one chunk; a chunk is a unit for scheduling.
                   verbose = 0L,
-                  majority.thresh = 0.3,   # CHANGED (2026-11-09): replaces VTTthresh (0.3) and TTTthresh (0)
-                  VTT.vote = FALSE,        # NEW (2026-12-18): Step 3 (VTT) majority vote off by default
+                  majority.thresh = NULL,  # REMOVED (2026-12-22): majority votes deleted; ignored (warning if set)
+                  VTT.vote = NULL,         # REMOVED (2026-12-22): idem
                   VTT.conflict = c("weighted", "stringent"),   # NEW (2026-12-21): conflict-weighted T-T rule (default)
                   ## ---- NEW (2026-09-17): per-trio, dynamic confounder filter.
                   ## For each [Vi,Tj,Tk] (or [Vi,Tj,Qk]) trio, right before it goes
@@ -351,11 +330,10 @@ MRGN <- function (data, # input n-by-m data matrix: 'n_v' Variants, 'n_t' Phenot
   # Check arguments & Pre-process some inputs (done once for both steps)
   # ----------------------------------------------------------------------------
   eval(check.mrgn.args())
-  majority.thresh <- .mrgn.check.majority.thresh(majority.thresh)
-  VTT.vote <- .mrgn.check.VTT.vote(VTT.vote)
+  .mrgn.vote.removed(majority.thresh = majority.thresh, VTT.vote = VTT.vote)
 
   # ============================================================================
-  # Since 2026-10-22, Step 3 (VTT trios + majority vote) and Step 4
+  # Since 2026-10-22, Step 3 (VTT trios) and Step 4
   # (TTT triplets) live in R/MRGN.VTT.R and R/MRGN.TTT.R; MRGN() calls their
   # internal workers in turn. Each step can also be run on its own with the
   # exported MRGN.VTT() / MRGN.TTT().
@@ -363,7 +341,7 @@ MRGN <- function (data, # input n-by-m data matrix: 'n_v' Variants, 'n_t' Phenot
   vtt <- ttt <- NULL
   added.edges <- dropped.edges <- NULL
 
-  ### Step 3: VTT trio analysis (+ majority vote)
+  ### Step 3: VTT trio analysis (+ conflict-weighted T-T rule)
   if (analyse.trios) {
     vtt <- .MRGN.VTT.core(data = data, adjacency = adjacency,
                           n_v = n_v, n_t = n_t, n_q = n_q, Qlabels = Qlabels,
@@ -372,8 +350,8 @@ MRGN <- function (data, # input n-by-m data matrix: 'n_v' Variants, 'n_t' Phenot
                           lambda = lambda, lambda.step = lambda.step, pi0.meth = pi0.meth,
                           use.perm = use.perm, gamma = gamma, is.CNA = is.CNA, nperms = nperms,
                           stringent = stringent, solve.conflicts = solve.conflicts,
-                          method = method, maxiter = maxiter, majority.thresh = majority.thresh,
-                          VTT.vote = VTT.vote, VTT.conflict = match.arg(VTT.conflict),
+                          method = method, maxiter = maxiter,
+                          VTT.conflict = match.arg(VTT.conflict),
                           V.trioconfounders.filter = V.trioconfounders.filter,
                           V.filter.cutoff = V.filter.cutoff,
                           V.filter.method = match.arg(V.filter.method), V.filter.fdr = V.filter.fdr,
@@ -395,7 +373,6 @@ MRGN <- function (data, # input n-by-m data matrix: 'n_v' Variants, 'n_t' Phenot
                           stringent = stringent, solve.conflicts = solve.conflicts,
                           method = method, maxiter = maxiter,
                           added.edges = added.edges, dropped.edges = dropped.edges,
-                          majority.thresh = majority.thresh,
                           trio.conf.combine = match.arg(trio.conf.combine),
                           verbose = verbose, cl = cl, chunk.size = chunk.size)
     adjacency <- ttt$adjacency
@@ -437,8 +414,6 @@ MRGN <- function (data, # input n-by-m data matrix: 'n_v' Variants, 'n_t' Phenot
          dropped.edges = dropped.edges,
          input.adjacency = structure(Adj0, class = 'adjacency.matrix'),
          Qlabels = Qlabels, niter = niter,
-         VTT.adjacency.prevote = vtt$adjacency.prevote,   # NEW (2026-10-22)
-         TTT.adjacency.prevote = ttt$adjacency.prevote,   # NEW (2026-10-29): Step 4 result before the majority vote
          VTT.adjacency = vtt$adjacency,                   # NEW (2026-10-22): skeleton entering Step 4
          cl = cl, chunk.size = chunk.size,
          call = mrgncl),

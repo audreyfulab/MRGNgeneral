@@ -18,8 +18,12 @@ bnlearning2 <- function (data, # data.frame/matrix, typically the \code{data} el
                                                                     Performance = rep(NA, 5))
   
   # Prepare white/black lists
-  whitelist1 = cbind(paste0('G', whitelist0[,1]), paste0('G', whitelist0[,2]))
-  blacklist1 = cbind(paste0('G', blacklist0[,1]), paste0('G', blacklist0[,2]))
+  ## FIX (2026-12-21): an empty list (e.g. no confounder selected, so no U -> T
+  ## edge to whitelist) must be passed as NULL. paste0('G', integer(0)) returns
+  ## "G", so the old code gave the one-row list c("G", "G") and bnlearn stopped
+  ## with "unknown node label present in the whitelist".
+  whitelist1 = if (NROW(whitelist0)) cbind(paste0('G', whitelist0[,1]), paste0('G', whitelist0[,2]))
+  blacklist1 = if (NROW(blacklist0)) cbind(paste0('G', blacklist0[,1]), paste0('G', blacklist0[,2]))
   
   if(any(c('tabu', 'hc', 'pc.stable', 'mmhc', 'fast.iamb', 'mmpc', 'hpc') %in% bn.methods)) {
     if (!requireNamespace("bnlearn", quietly = TRUE)) {

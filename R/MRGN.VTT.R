@@ -5,10 +5,9 @@
 #' structure, update the adjacency matrix, and iterate as long as new edges are
 #' added; then (with \code{VTT.conflict = "weighted"}, the default since
 #' 2026-12-21) rebuild the \code{T}-\code{T} block from all VTT trios by the
-#' conflict-weighted rule (see \code{VTT.conflict} in \link{MRGN}); then (only if
-#' \code{VTT.vote = TRUE} and \code{majority.thresh > 0}; off by default since
-#' 2026-12-18) replace the \code{T}-\code{T} block by the majority vote over all
-#' VTT trios. This is exactly the VTT part of
+#' conflict-weighted rule (see \code{VTT.conflict} in \link{MRGN}). (The majority
+#' vote over all VTT trios that could follow was removed on 2026-12-22.) This is
+#' exactly the VTT part of
 #' \link{MRGN}, split out on 2026-10-22 so that it can be called separately,
 #' e.g. to inspect the VTT result before running \link{MRGN.TTT} on it.
 #'
@@ -16,15 +15,11 @@
 #'
 #' @return an object of class \code{'MRGN.VTT'}, a list with elements
 #' \describe{
-#' \item{\code{adjacency}}{the adjacency matrix after Step 3 (and the majority
-#' vote, if \code{VTT.vote = TRUE}).}
-#' \item{\code{adjacency.prevote}}{the adjacency matrix after Step 3 (and the
-#' conflict-weighted rule), before the majority vote (identical to
-#' \code{adjacency} when the vote is off: \code{VTT.vote = FALSE}, the default,
-#' or \code{majority.thresh = 0}).}
+#' \item{\code{adjacency}}{the adjacency matrix after Step 3 (and the
+#' conflict-weighted rule).}
 #' \item{\code{adjacency.iter}}{the adjacency matrix at the end of the Step 3
 #' iterations, before the conflict-weighted rule (identical to
-#' \code{adjacency.prevote} when \code{VTT.conflict = "stringent"}). Added 2026-12-21.}
+#' \code{adjacency} when \code{VTT.conflict = "stringent"}). Added 2026-12-21.}
 #' \item{\code{trio.set}, \code{trio.analysis}, \code{iter.nb.trios}}{all
 #' \code{[Vi,Tj,Tk]} trios analysed, their analysis results, and the number of
 #' trios formed at each iteration.}
@@ -66,8 +61,8 @@ MRGN.VTT <- function (data,
                       cl = parallel::getDefaultCluster(),
                       chunk.size = NULL,
                       verbose = 0L,
-                      majority.thresh = 0.3,
-                      VTT.vote = FALSE,                          # NEW (2026-12-18): VTT majority vote off by default
+                      majority.thresh = NULL,                    # REMOVED (2026-12-22): majority votes deleted; ignored (warning if set)
+                      VTT.vote = NULL,                           # REMOVED (2026-12-22): idem
                       VTT.conflict = c("weighted", "stringent"), # NEW (2026-12-21): conflict-weighted T-T rule (default)
                       V.trioconfounders.filter = TRUE,
                       V.filter.cutoff = 0.2,
@@ -86,8 +81,7 @@ MRGN.VTT <- function (data,
   chunk.size <- par.setup$chunk.size
 
   eval(check.mrgn.args())
-  majority.thresh <- .mrgn.check.majority.thresh(majority.thresh)
-  VTT.vote <- .mrgn.check.VTT.vote(VTT.vote)
+  .mrgn.vote.removed(majority.thresh = majority.thresh, VTT.vote = VTT.vote)
 
   out <- .MRGN.VTT.core(data = data, adjacency = adjacency,
                         n_v = n_v, n_t = n_t, n_q = n_q, Qlabels = Qlabels,
@@ -96,8 +90,8 @@ MRGN.VTT <- function (data,
                         lambda = lambda, lambda.step = lambda.step, pi0.meth = pi0.meth,
                         use.perm = use.perm, gamma = gamma, is.CNA = is.CNA, nperms = nperms,
                         stringent = stringent, solve.conflicts = solve.conflicts,
-                        method = method, maxiter = maxiter, majority.thresh = majority.thresh,
-                        VTT.vote = VTT.vote, VTT.conflict = match.arg(VTT.conflict),
+                        method = method, maxiter = maxiter,
+                        VTT.conflict = match.arg(VTT.conflict),
                         V.trioconfounders.filter = V.trioconfounders.filter,
                         V.filter.cutoff = V.filter.cutoff,
                         V.filter.method = match.arg(V.filter.method), V.filter.fdr = V.filter.fdr,
@@ -106,7 +100,6 @@ MRGN.VTT <- function (data,
                         verbose = verbose, cl = cl, chunk.size = chunk.size)
 
   out$adjacency <- structure(out$adjacency, class = 'adjacency.matrix')
-  out$adjacency.prevote <- structure(out$adjacency.prevote, class = 'adjacency.matrix')
   out$adjacency.iter <- structure(out$adjacency.iter, class = 'adjacency.matrix')
   out$input.adjacency <- structure(Adj0, class = 'adjacency.matrix')
   out$Qlabels <- Qlabels
@@ -114,17 +107,17 @@ MRGN.VTT <- function (data,
   structure(out, class = "MRGN.VTT")
 }
 
-# Internal worker for Step 3 (VTT trios + majority vote). Assumes the
+# Internal worker for Step 3 (VTT trios + conflict-weighted T-T rule). Assumes the
 # arguments have already been checked/formatted by check.mrgn.args() -- called
 # by MRGN() (which checks once for both steps) and by MRGN.VTT().
 # Body moved verbatim from MRGN() on 2026-10-22 (only the bookkeeping of
-# Step 4 variables was removed and 'adjacency.prevote' added).
+# Step 4 variables was removed; 'adjacency.prevote' was added then and removed with the vote on 2026-12-22).
 .MRGN.VTT.core <- function (data, adjacency, n_v, n_t, n_q, Qlabels, confounders,
                             alpha, FDRcontrol, fdr, lambda, lambda.step, pi0.meth,
                             use.perm, gamma, is.CNA, nperms,
-                            stringent, solve.conflicts, method, maxiter, majority.thresh,
+                            stringent, solve.conflicts, method, maxiter,
                             V.trioconfounders.filter, V.filter.cutoff,
-                            VTT.vote = FALSE, VTT.conflict = "weighted",
+                            VTT.conflict = "weighted",
                             V.filter.method = "BH", V.filter.fdr = 0.05,
                             trio.conf.combine = "union",
                             trio.fallback = "none", fallback.min.df = 10, fallback.inference = "ols",
@@ -498,25 +491,11 @@ MRGN.VTT <- function (data,
     Not.fully.directed <- any(rowSums((adjacency + t(adjacency)) == 2) > 0)
   }
 
-  # Keep the Step 3 skeleton before the vote (returned for comparison)
-  adjacency.prevote <- adjacency
-
-  # Apply the majority vote on T-T block before Step 4 so that Step 4
-  # propagates from the majority-vote skeleton rather than the raw iterative skeleton.
-  # CHANGE (2026-12-18): only if VTT.vote = TRUE (default FALSE: the vote is off and
-  # the T-T block is the one given by the trio updates).
-  if (isTRUE(VTT.vote) && majority.thresh > 0 && !is.null(trio.set) && !is.null(trio.analysis)) {
-    Tidx <- (n_v + 1L):(n_v + n_t)
-    adjacency <- .majority_adj(adjacency = adjacency,
-                               ts        = trio.set,
-                               ana       = trio.analysis,
-                               Tidx      = Tidx,
-                               thresh    = majority.thresh)
-    Not.fully.directed <- any(rowSums((adjacency + t(adjacency)) == 2) > 0)
-  }
+  ## REMOVED (2026-12-22): the VTT majority vote (VTT.vote, off by default since
+  ## 2026-12-18). The T-T block entering Step 4 is the one set by the
+  ## conflict-weighted rule above (or by the iterations, VTT.conflict = "stringent").
 
   list(adjacency = adjacency,
-       adjacency.prevote = adjacency.prevote,
        adjacency.iter = adjacency.iter,
        trio.set = trio.set,
        iter.nb.trios = iter.nb.trios,
@@ -572,50 +551,5 @@ MRGN.VTT <- function (data,
   A
 }
 
-# Majority vote over VTT trios (moved from R/MRGN.R on 2026-10-22); also used
-# for the TTT vote in MRGN.TTT(). Both are switched by majority.thresh (2026-11-09).
-.majority_adj <- function(adjacency, ts, ana, Tidx,        # Tidx = which rows/cols of adjacency are T-nodes
-                          keep = c("M1.1","M1.2","M2.1","M2.2","M4","Other.1"),
-                          thresh = 0.5, clear.tt = TRUE) {
-  # md is the classified model for every trio, one entry per trio (e.g.
-  # "M1.1"). E.g. idx <- which(key == "103.165") finds all 13 trios that
-  # tested the T3-T65 pair, and md[idx] gives their 13 classifications
-  # (2 "M1.1", 11 "Other.1"). These per-trio labels are what the existence
-  # check (md %in% keep, below) and the direction vote (further below) both
-  # work from.
-  md <- ana$Inferred.Model
-  ok <- !is.na(md); ts <- ts[ok, , drop = FALSE]; md <- md[ok]  # drop trios with no classification (NA) before using md/ts below
-
-  A <- adjacency                          # a copy
-  if (clear.tt) A[Tidx, Tidx] <- 0        # VTT: wipe the whole T-T block first; only pairs the vote approves below get restored. clear.tt = FALSE skips this and leaves existing edges alone (used by the TTT vote in MRGN.TTT(), which only re-directs edges)
-
-  lo <- pmin(ts[,2], ts[,3]); hi <- pmax(ts[,2], ts[,3])  # canonical (lo,hi) so the same pair gets the same key regardless of column order
-  key <- paste0(lo, ".", hi)              # one key per Tj-Tk pair; pools all trios that tested it, whatever the third node (Vi or Ti) was
-
-  # For each Tj-Tk pair, compute what fraction of its trios have a model in
-  # 'keep' (md %in% keep is TRUE/FALSE per trio; averaging TRUE/FALSE within
-  # a pair gives the fraction that were TRUE). Keep the pair only if that
-  # fraction is > thresh -- not all trios need to agree, just enough of them.
-  ex <- tapply(md %in% keep, key, mean)
-  keep.pairs <- names(ex)[ex > thresh]
-
-  for (k in keep.pairs) {           # for each pair that passed the existence check above
-    idx <- which(key == k)          # all trios that tested this specific pair
-    a <- lo[idx[1]]; b <- hi[idx[1]] # the two node ids for this pair (same for every trio in idx)
-    dir <- md[idx] %in% c("M1.1","M1.2","M2.1","M2.2")  # which of this pair's trios have an opinion on direction (M4/Other.1 don't)
-    if (any(dir)) {
-      di <- idx[dir]; m <- md[di]
-      # translate each directional trio's model into an actual edge direction:
-      # M1.1/M2.2 mean col2 -> col3; M1.2/M2.1 mean col3 -> col2 (see update_adj_mat_trio.R)
-      from <- ifelse(m %in% c("M1.1","M2.2"), ts[di,2], ts[di,3])
-      to   <- ifelse(m %in% c("M1.1","M2.2"), ts[di,3], ts[di,2])
-      ab <- sum(from == a & to == b); ba <- sum(from == b & to == a)  # count votes for a->b vs b->a
-    } else ab <- ba <- 0   # no directional trios at all -> treated as a tie below (undirected)
-    # majority direction wins, and the losing direction is cleared explicitly;
-    # a tie (including ab == ba == 0) leaves the edge undirected
-    if      (ab > ba) { A[a,b] <- 1; A[b,a] <- 0 }
-    else if (ba > ab) { A[b,a] <- 1; A[a,b] <- 0 }
-    else            { A[a,b] <- 1; A[b,a] <- 1 }
-  }
-  A
-}
+## REMOVED (2026-12-22): .majority_adj(), the majority vote used by the VTT vote
+## (VTT.vote) and the TTT vote (majority.thresh). See git history before this date.

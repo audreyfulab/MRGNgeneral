@@ -26,7 +26,7 @@ MRGN.TTT(
   maxiter = NULL,
   added.edges = NULL,
   dropped.edges = NULL,
-  majority.thresh = 0.3,
+  majority.thresh = NULL,
   trio.conf.combine = c("union", "Vunion", "intersect"),
   parallel = FALSE,
   cl = parallel::getDefaultCluster(),
@@ -94,19 +94,9 @@ steps, used by \link{update.adjacency.matrix} to check conflicts. Default
 \code{NULL} (none), or taken from \code{adjacency} when it is an
 \code{'MRGN.VTT'} or \code{'MRGN'} object.}
 
-\item{majority.thresh}{Numeric in \eqn{[0, 1]}, the same switch and threshold
-as in \link{MRGN} and \link{MRGN.VTT}. Default \code{0.3}: vote on.
-\code{0}: no vote, Step 4 runs as its sequential pass alone. When in
-\eqn{(0, 1]}, after Step 4 the direction of every \code{Tj-Tk} edge tested
-by "candidate trio (2)" triplets (\code{Ti -> Tj - Tk}) is re-decided by
-majority vote over all such triplets: the edge is directed only if the
-fraction of triplets voting \code{M1.1} or \code{M2.1} (as opposed to
-\code{"Other"}) strictly exceeds \code{majority.thresh}, by the majority
-among those votes (\code{M1.1}: \code{Tj -> Tk}; \code{M2.1}:
-\code{Tk -> Tj}; a tie leaves it undirected). Unlike the Step 3 vote, this
-never removes an edge. Values outside \eqn{[0, 1]} trigger a warning and
-revert to \code{0.3}. Replaces \code{TTTthresh} (merged with
-\code{VTTthresh} on 2026-11-09; default was \code{0}).}
+\item{majority.thresh}{removed on 2026-12-22, together with the
+majority vote of Step 4 (TTT). Kept only so that old calls
+still run: any value other than \code{NULL} is ignored, with a warning.}
 
 \item{trio.conf.combine}{character, how the confounder sets of the
 \code{T}-nodes of a trio (Step 3) or triplet (Step 4) are combined into the
@@ -135,8 +125,7 @@ If NULL (default), no seed is set}
 }
 \value{
 an object of class \code{'MRGN.TTT'}, a list with elements
-\code{adjacency}, \code{adjacency.prevote} (before the majority vote;
-identical to \code{adjacency} when \code{majority.thresh = 0}),
+\code{adjacency},
 \code{triplet.set}, \code{iter.nb.triplets},
 \code{triplet.analysis}, \code{Qtriplet.set}, \code{iter.nb.Qtriplets},
 \code{Qtriplet.analysis}, \code{added.edges}, \code{dropped.edges},

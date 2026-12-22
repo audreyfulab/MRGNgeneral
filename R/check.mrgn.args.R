@@ -22,24 +22,14 @@
   list(cl = cl, chunk.size = chunk.size)
 }
 
-# Internal: validate VTT.vote (MRGN() and MRGN.VTT(); added 2026-12-18).
-.mrgn.check.VTT.vote <- function (VTT.vote) {
-  if (!is.logical(VTT.vote) || length(VTT.vote) != 1 || is.na(VTT.vote)) {
-    warning("VTT.vote must be TRUE or FALSE; reverting to default FALSE.")
-    VTT.vote <- FALSE
-  }
-  VTT.vote
-}
-
-# Internal: validate majority.thresh (shared by MRGN(), MRGN.VTT() and MRGN.TTT()).
-# Since 2026-11-09 this one argument replaces VTTthresh and TTTthresh: 0 = no
-# majority vote in Step 3 or Step 4; > 0 = both votes on, with this threshold.
-.mrgn.check.majority.thresh <- function (majority.thresh) {
-  if (!is.numeric(majority.thresh) || length(majority.thresh) != 1 || majority.thresh < 0 || majority.thresh > 1) {
-    warning("majority.thresh must be a numeric value in [0, 1]; reverting to default 0.3.")
-    majority.thresh <- 0.3
-  }
-  majority.thresh
+# Internal: the majority votes of Step 3 (VTT.vote) and Step 4 (majority.thresh)
+# were removed on 2026-12-22. The two arguments are kept only so that old calls
+# still run; any value other than NULL is ignored, with a warning.
+.mrgn.vote.removed <- function (majority.thresh = NULL, VTT.vote = NULL) {
+  if (!is.null(majority.thresh) || !is.null(VTT.vote))
+    warning("the majority votes were removed from MRGN on 2026-12-22: 'majority.thresh' and 'VTT.vote' are ignored.",
+            call. = FALSE)
+  invisible(NULL)
 }
 
 # An internal function to generate the code to check MRGN arguments
